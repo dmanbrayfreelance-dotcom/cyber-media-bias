@@ -1,0 +1,133 @@
+from fastapi import APIRouter, Response
+from fastapi.responses import PlainTextResponse
+from typing import Dict, Any
+from datetime import datetime
+
+from backend.app.db.mongo import db_manager
+from backend.app.services.stats_engine import StatsEngine
+from backend.app.services.enhancements import EnhancementsService
+from backend.app.models.schemas import AuditBriefResponse, RSSFeedIngestRequest, RSSFeedIngestResponse
+from backend.app.services.ingestion import IngestionService
+from backend.app.services.extractor import ExtractorService
+
+router = APIRouter(prefix="/recommendations", tags=["Balanced Recommendations & Reports"])
+
+@router.get("/balanced")
+async def get_balanced_recommendations(source: str = "CNN Tech"):
+    articles = db_manager.get_all_articles()
+    source_entropies = StatsEngine.calculate_source_entropies(articles)
+    return EnhancementsService.recommend_balanced_sources(source, source_entropies)
+
+@router.get("/audit-brief", response_model=AuditBriefResponse)
+async def get_executive_audit_brief():
+    """
+    NEW FEATURE 7: Returns structured executive audit brief with Markdown content.
+    """
+    articles = db_manager.get_all_articles()
+    source_entropies = StatsEngine.calculate_source_entropies(articles)
+    return EnhancementsService.generate_executive_audit_brief(articles, source_entropies)
+
+@router.get("/audit-brief/markdown")
+async def export_audit_markdown():
+    """
+    Downloads executive audit brief as Markdown (.md).
+    """
+    articles = db_manager.get_all_articles()
+    source_entropies = StatsEngine.calculate_source_entropies(articles)
+    brief = EnhancementsService.generate_executive_audit_brief(articles, source_entropies)
+    filename = f"cyberbiaslens_audit_brief_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    return Response(
+        content=brief["markdown_content"],
+        media_type="text/markdown",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+@router.get("/export/csv")
+async def export_audit_csv():
+    articles = db_manager.get_all_articles()
+    csv_data = EnhancementsService.generate_csv_report(articles)
+    filename = f"cyberbiaslens_audit_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )
+
+@router.get("/export/json")
+async def export_audit_json():
+    articles = db_manager.get_all_articles()
+    source_entropies = StatsEngine.calculate_source_entropies(articles)
+    blind_spots = EnhancementsService.detect_narrative_blind_spots(articles)
+
+    return {
+        "platform": "CyberBiasLens Pro",
+        "methodology": "Quantitative Media Bias Assessment Framework",
+        "generated_at": datetime.now().isoformat() + "Z",
+        "total_articles": len(articles),
+        "source_entropy_rankings": source_entropies,
+        "narrative_blind_spots": blind_spots,
+        "articles_sample": articles[:50]
+    }
+
+@router.post("/harvest-rss", response_model=RSSFeedIngestResponse)
+async def harvest_rss_threat_feed(req: RSSFeedIngestRequest):
+    """
+    NEW FEATURE: Live RSS Threat Harvester & Incremental Recalculation.
+    Fetches real cybersecurity feeds, extracts attributes/framing, persists new articles,
+    and returns refreshed metrics.
+    """
+    items = await IngestionService.fetch_rss_feed(req.feed_url, max_items=req.max_items)
+    added_count = 0
+    import uuid
+
+    for item in items:
+        # Check if already present by title
+        existing = db_manager.get_all_articles()
+        if any(a.get("title") == item["title"] for a in existing):
+            continue
+
+        text_to_analyze = f"{item['title']} {item['summary']}"
+        extracted = ExtractorService.analyze_full_text(text_to_analyze, domain=item["source_domain"])
+
+        article_doc = {
+            "id": f"rss_{uuid.uuid4().hex[:8]}",
+            "title": item["title"],
+            "source": item["source"],
+            "source_domain": item["source_domain"],
+            "url": item["url"],
+            "publication_date": item.get("publication_date", "2026-11-29"),
+            "quarter": "2025-Q4",
+            "attack_type": extracted["attack_type"],
+            "affected_industry": extracted["affected_industry"],
+            "location": extracted["location"],
+            "country": extracted["country"],
+            "significance_score": extracted["significance_score"],
+            "framing": extracted["framing"],
+            "alarmist_score": extracted["alarmist_score"],
+            "technical_score": extracted["technical_score"],
+            "cve_ids": extracted["cve_ids"],
+            "summary": item["summary"],
+            "sentiment_score": extracted["sentiment_score"],
+            "language": "en"
+        }
+        db_manager.insert_article(article_doc)
+        added_count += 1
+
+    updated_articles = db_manager.get_all_articles()
+    updated_entropies = StatsEngine.calculate_source_entropies(updated_articles)
+
+    recalculated = {
+        "total_articles": len(updated_articles),
+        "top_source_entropy": updated_entropies[0]["composite_normalized_entropy"] if updated_entropies else 0.0,
+        "active_sources_count": len(updated_entropies)
+    }
+
+    return RSSFeedIngestResponse(
+        status="success",
+        items_fetched=len(items),
+        new_articles_added=added_count,
+        total_corpus_size=len(updated_articles),
+        feed_source=req.feed_url or "https://www.bleepingcomputer.com/feed/",
+        recalculated_metrics=recalculated
+    )
+

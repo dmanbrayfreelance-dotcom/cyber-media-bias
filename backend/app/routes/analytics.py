@@ -1,0 +1,145 @@
+from fastapi import APIRouter
+from typing import List, Dict, Any
+
+from backend.app.models.schemas import (
+    ChiSquareTestItem, ShannonEntropyItem, KLDivergenceItem,
+    BayesianInferenceResponse, BayesianSimulateRequest,
+    MLBenchmarkResponse, NarrativeBlindSpotItem, StoryClusterView,
+    LongitudinalDriftResponse, SourceCredibilityQuadrantItem, RegionalNarrativeGapIncident,
+    EchoChamberConsensusItem, BiasAlertRule, ActiveBiasAlert
+)
+from backend.app.db.mongo import db_manager
+from backend.app.services.stats_engine import StatsEngine
+from backend.app.services.ml_classifier import ml_service
+from backend.app.services.enhancements import EnhancementsService
+from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
+
+router = APIRouter(prefix="/analytics", tags=["Statistical & ML Analytics"])
+
+@router.get("/chi-square", response_model=List[ChiSquareTestItem])
+async def get_chi_square_tests():
+    articles = db_manager.get_all_articles()
+    features = ["attack_type", "affected_industry", "location", "significance_score"]
+    results = []
+    for f in features:
+        res = StatsEngine.calculate_chi_square(articles, f)
+        results.append(res)
+    return results
+
+@router.get("/entropy", response_model=List[ShannonEntropyItem])
+async def get_shannon_entropies():
+    articles = db_manager.get_all_articles()
+    return StatsEngine.calculate_source_entropies(articles)
+
+@router.get("/kl-divergence", response_model=List[KLDivergenceItem])
+async def get_kl_divergences(dimension: str = "attack_type"):
+    articles = db_manager.get_all_articles()
+    return StatsEngine.calculate_pairwise_kl_matrix(articles, dimension=dimension)
+
+@router.get("/bayesian", response_model=BayesianInferenceResponse)
+async def get_bayesian_posteriors(prior_mode: str = "empirical"):
+    articles = db_manager.get_all_articles()
+    return StatsEngine.compute_bayesian_posteriors(articles, prior_mode=prior_mode)
+
+@router.post("/bayesian/simulate", response_model=BayesianInferenceResponse)
+async def simulate_bayesian_update(req: BayesianSimulateRequest):
+    articles = db_manager.get_all_articles()
+    return StatsEngine.compute_bayesian_posteriors(
+        articles=articles,
+        prior_mode=req.prior_mode,
+        custom_priors=req.custom_priors,
+        simulated_articles=req.simulated_articles
+    )
+
+@router.get("/ml-benchmark", response_model=MLBenchmarkResponse)
+async def get_ml_benchmarks():
+    articles = db_manager.get_all_articles()
+    if not ml_service.is_trained:
+        ml_service.train_and_benchmark(articles)
+    return ml_service.benchmark_metrics
+
+@router.get("/blind-spots", response_model=List[NarrativeBlindSpotItem])
+async def get_narrative_blind_spots():
+    articles = db_manager.get_all_articles()
+    return EnhancementsService.detect_narrative_blind_spots(articles)
+
+@router.get("/convergence", response_model=List[StoryClusterView])
+async def get_story_convergence():
+    articles = db_manager.get_all_articles()
+    return EnhancementsService.cluster_stories_semantically(articles)
+
+@router.get("/echo-chamber", response_model=List[EchoChamberConsensusItem])
+async def get_echo_chamber_consensus():
+    """
+    NEW FEATURE: Echo-Chamber & Cross-Source Consensus Index (ECCI).
+    """
+    articles = db_manager.get_all_articles()
+    return EnhancementsService.compute_echo_chamber_consensus(articles)
+
+@router.get("/alerts", response_model=List[ActiveBiasAlert])
+async def get_active_bias_alerts(alarmist_threshold: float = 60.0, min_entropy: float = 0.65):
+    """
+    NEW FEATURE: Custom Bias Alert Rules & Threshold Monitor.
+    """
+    articles = db_manager.get_all_articles()
+    rules = [
+        {"name": "Severe Alarmism Surge Rule", "threshold_type": "alarmist_score", "threshold_value": alarmist_threshold, "operator": ">", "severity": "High", "enabled": True},
+        {"name": "Niche Tunnel-Vision / Low Entropy Rule", "threshold_type": "min_entropy", "threshold_value": min_entropy, "operator": "<", "severity": "Medium", "enabled": True}
+    ]
+    return EnhancementsService.evaluate_bias_alert_rules(articles, rules)
+
+@router.get("/drift", response_model=LongitudinalDriftResponse)
+async def get_longitudinal_drift():
+    articles = db_manager.get_all_articles()
+    return EnhancementsService.calculate_longitudinal_drift(articles)
+
+@router.get("/credibility-matrix", response_model=List[SourceCredibilityQuadrantItem])
+async def get_credibility_matrix():
+    """
+    NEW FEATURE 4: Source Credibility vs. Bias Quadrant Matrix.
+    """
+    articles = db_manager.get_all_articles()
+    entropies = StatsEngine.calculate_source_entropies(articles)
+    return EnhancementsService.compute_credibility_matrix(articles, entropies)
+
+@router.get("/regional-gaps", response_model=List[RegionalNarrativeGapIncident])
+async def get_regional_narrative_gaps():
+    """
+    NEW FEATURE 6: Multi-Language & Regional Narrative Gap Analyzer.
+    """
+    return EnhancementsService.get_regional_narrative_gaps()
+
+@router.get("/heatmaps")
+async def get_heatmap_matrices():
+    articles = db_manager.get_all_articles()
+    sources = sorted(list(set(a.get("source", "Unknown") for a in articles)))
+
+    def build_matrix(feature_list, feature_name):
+        matrix = []
+        for s in sources:
+            s_arts = [a for a in articles if a.get("source") == s]
+            row = {"source": s, "total": len(s_arts)}
+            for item in feature_list:
+                row[str(item)] = sum(1 for a in s_arts if str(a.get(feature_name)) == str(item))
+            matrix.append(row)
+        return matrix
+
+    return {
+        "sources": sources,
+        "attack_type_heatmap": {
+            "columns": ATTACK_TYPES,
+            "data": build_matrix(ATTACK_TYPES, "attack_type")
+        },
+        "industry_heatmap": {
+            "columns": INDUSTRIES,
+            "data": build_matrix(INDUSTRIES, "affected_industry")
+        },
+        "location_heatmap": {
+            "columns": REGIONS,
+            "data": build_matrix(REGIONS, "location")
+        },
+        "significance_heatmap": {
+            "columns": [0, 1, 2, 3, 4, 5],
+            "data": build_matrix([0, 1, 2, 3, 4, 5], "significance_score")
+        }
+    }

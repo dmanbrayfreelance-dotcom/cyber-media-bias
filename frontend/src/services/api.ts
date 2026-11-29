@@ -20,7 +20,8 @@ import {
   RSSFeedIngestResponse
 } from '../types/bias';
 
-const API_BASE = '/api';
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const API_BASE = (import.meta as any).env?.VITE_API_URL ? `${(import.meta as any).env.VITE_API_URL}/api` : '/api';
 
 export const api = {
   async getHealth() {

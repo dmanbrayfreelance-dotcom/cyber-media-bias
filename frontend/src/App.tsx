@@ -70,18 +70,6 @@ export const App: React.FC = () => {
                 </p>
               </div>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">
-                FastAPI 0.115+
-              </span>
-              <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">
-                React 18 + TS
-              </span>
-              <span className="px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 font-bold">
-                MongoDB Atlas 8.0
-              </span>
-            </div>
           </div>
 
           <div className="pt-6 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">

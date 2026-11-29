@@ -1,0 +1,24 @@
+services:
+  # -------------------------------------------------------------
+  # BACKEND SERVICE (FastAPI Python 3.11+)
+  # -------------------------------------------------------------
+  - type: web
+    name: cyberbiaslens-backend
+    runtime: python
+    buildCommand: "pip install --upgrade pip && pip install -r backend/requirements.txt"
+    startCommand: "uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: PYTHONPATH
+        value: .
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      - key: DATABASE_NAME
+        value: cyberbiaslens
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGINS
+        value: "*"

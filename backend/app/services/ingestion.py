@@ -1,6 +1,6 @@
 import re
 from urllib.parse import urlparse
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List, Tuple
 from html.parser import HTMLParser
 
 class TextExtractor(HTMLParser):

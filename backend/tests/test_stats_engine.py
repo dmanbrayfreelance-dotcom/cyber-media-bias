@@ -1,5 +1,6 @@
 import pytest
 import math
+import pytest
 from backend.app.services.stats_engine import StatsEngine
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES
 
@@ -54,6 +55,8 @@ def test_bayesian_inference_and_simulation():
     result = StatsEngine.compute_bayesian_posteriors(sample_articles, prior_mode="empirical")
     assert "source_conditional_posteriors" in result
     assert "high_significance_posteriors" in result
+    for posterior in result["source_conditional_posteriors"].values():
+        assert math.isclose(sum(posterior.values()), 1.0, rel_tol=1e-9, abs_tol=1e-9)
     
     # SourceX has high significance articles
     assert result["high_significance_posteriors"]["SourceX"] > result["high_significance_posteriors"]["SourceY"]
@@ -66,3 +69,20 @@ def test_bayesian_inference_and_simulation():
         simulated_articles=simulated
     )
     assert sim_result["sample_size"] == 4
+    for posterior in sim_result["source_conditional_posteriors"].values():
+        assert math.isclose(sum(posterior.values()), 1.0, rel_tol=1e-9, abs_tol=1e-9)
+
+    custom_result = StatsEngine.compute_bayesian_posteriors(
+        sample_articles,
+        prior_mode="custom",
+        custom_priors={"Ransomware": 3.0, "Phishing": 1.0},
+    )
+    for posterior in custom_result["source_conditional_posteriors"].values():
+        assert math.isclose(sum(posterior.values()), 1.0, rel_tol=1e-9, abs_tol=1e-9)
+
+
+def test_numerical_guards_for_entropy_and_kl():
+    with pytest.raises(ValueError):
+        StatsEngine.calculate_shannon_entropy({"invalid": -1})
+    with pytest.raises(ValueError):
+        StatsEngine.calculate_kl_divergence({"A": -1.0}, {"A": 1.0})

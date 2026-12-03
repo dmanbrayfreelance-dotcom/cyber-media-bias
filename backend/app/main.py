@@ -33,11 +33,11 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS setup
+cors_origins = settings.CORS_ORIGINS or ["http://localhost:5173"]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS if settings.CORS_ORIGINS else ["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=settings.CORS_ALLOW_CREDENTIALS and "*" not in cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -49,10 +49,17 @@ app.include_router(recommendations_router, prefix="/api")
 
 @app.get("/api/health")
 async def health_check():
+    articles = db_manager.get_all_articles()
+    quarters = sorted({a.get("quarter") for a in articles if a.get("quarter") and a.get("quarter") != "Unknown"})
+    sources = {a.get("source_domain") for a in articles if a.get("source_domain")}
+    provenance = next((a.get("data_provenance") for a in articles if a.get("data_provenance")), "Local JSON corpus")
     return {
         "status": "healthy",
         "database_connected": db_manager.connected,
-        "database_mode": "MongoDB Atlas" if db_manager.connected else "Resilient In-Memory Seed Fallback",
-        "total_articles": len(db_manager.get_all_articles()),
-        "ml_service_ready": ml_service.is_trained
+        "database_mode": "MongoDB Atlas" if db_manager.connected else "Local Processed Corpus",
+        "total_articles": len(articles),
+        "total_sources": len(sources),
+        "quarters": quarters,
+        "corpus_provenance": provenance,
+        "ml_service_ready": ml_service.is_trained,
     }

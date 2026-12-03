@@ -3,19 +3,23 @@ version: '3.8'
 services:
   backend:
     build:
-      context: ./backend
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: cyberbiaslens-backend
     ports:
       - "8000:8000"
     environment:
-      - MONGODB_URI=mongodb+srv://rakeyr213_db_user:Vu1trmIXfGaP2Ori@cluster0.0ejtvpt.mongodb.net/?retryWrites=true&w=majority
-      - DATABASE_NAME=cyberbiaslens
-      - HOST=0.0.0.0
-      - PORT=8000
+      MONGODB_URI: ${MONGODB_URI:-}
+      DATABASE_NAME: ${DATABASE_NAME:-cyberbiaslens}
+      HOST: 0.0.0.0
+      PORT: 8000
+      OFFLINE_MODE: ${OFFLINE_MODE:-0}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-false}
+      ALLOW_DATA_MUTATIONS: ${ALLOW_DATA_MUTATIONS:-false}
     volumes:
-      - ./backend:/app
-      - ./data:/data
+      - ./backend:/app/backend
+      - ./data:/app/data:ro
 
   frontend:
     build:
@@ -26,5 +30,3 @@ services:
       - "5173:5173"
     depends_on:
       - backend
-    environment:
-      - VITE_API_URL=http://localhost:8000/api

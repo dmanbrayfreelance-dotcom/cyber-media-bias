@@ -2,6 +2,9 @@
 .env
 *.env
 .env.local
+data/real/
+data/cache/
+models/
 
 # Python
 __pycache__/

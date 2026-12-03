@@ -1,7 +1,8 @@
 import csv
 import io
 import json
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timezone
 import numpy as np
 from typing import List, Dict, Any, Tuple
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
@@ -146,7 +147,11 @@ class EnhancementsService:
             return []
 
         total_arts = len(articles)
-        global_attack_counts = {att: 0 for att in ATTACK_TYPES}
+        attack_keys = list(ATTACK_TYPES)
+        if any(a.get("attack_type") == "Unspecified" for a in articles):
+            attack_keys.append("Unspecified")
+
+        global_attack_counts = {att: 0 for att in attack_keys}
         for a in articles:
             att = a.get("attack_type")
             if att in global_attack_counts:
@@ -158,14 +163,15 @@ class EnhancementsService:
             s = a.get("source", "Unknown")
             source_articles.setdefault(s, []).append(a)
 
+        min_source_articles = 10 if len(source_articles) > 25 else 3
         results = []
         for source, arts in source_articles.items():
             domain = arts[0].get("source_domain", "unknown.com")
             s_count = len(arts)
-            if s_count < 3:
+            if s_count < min_source_articles:
                 continue
 
-            s_attack_counts = {att: 0 for att in ATTACK_TYPES}
+            s_attack_counts = {att: 0 for att in attack_keys}
             for a in arts:
                 att = a.get("attack_type")
                 if att in s_attack_counts:
@@ -282,10 +288,17 @@ class EnhancementsService:
     @staticmethod
     def calculate_longitudinal_drift(articles: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
-        Longitudinal drift tracker across quarters (2024-Q1 through 2025-Q4).
+        Longitudinal drift tracker derived dynamically from observed article quarters.
         """
-        quarters = ["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4", "2025-Q1", "2025-Q2", "2025-Q3", "2025-Q4"]
-        attack_trends = {att: [0] * len(quarters) for att in ATTACK_TYPES}
+        observed_quarters = sorted({
+            q for q in (a.get("quarter") for a in articles)
+            if q and q != "Unknown"
+        })
+        quarters = observed_quarters or ["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4"]
+        attack_keys = list(ATTACK_TYPES)
+        if any(a.get("attack_type") == "Unspecified" for a in articles):
+            attack_keys.append("Unspecified")
+        attack_trends = {att: [0] * len(quarters) for att in attack_keys}
         quarter_idx = {q: i for i, q in enumerate(quarters)}
 
         source_quarter_data = {}
@@ -294,9 +307,9 @@ class EnhancementsService:
             q = a.get("quarter")
             att = a.get("attack_type")
             src = a.get("source", "Unknown")
-            alarm = a.get("alarmist_score", 50.0)
-            tech = a.get("technical_score", 50.0)
-            sig = a.get("significance_score", 3)
+            alarm = a.get("alarmist_score", 0.0)
+            tech = a.get("technical_score", 0.0)
+            sig = a.get("significance_score", 0)
 
             if q in quarter_idx and att in attack_trends:
                 attack_trends[att][quarter_idx[q]] += 1
@@ -313,9 +326,9 @@ class EnhancementsService:
             stats = []
             for q in quarters:
                 qd = qmap[q]
-                avg_alarm = round(float(np.mean(qd["alarms"])), 1) if qd["alarms"] else 40.0
-                avg_tech = round(float(np.mean(qd["techs"])), 1) if qd["techs"] else 50.0
-                avg_sig = round(float(np.mean(qd["sigs"])), 1) if qd["sigs"] else 2.5
+                avg_alarm = round(float(np.mean(qd["alarms"])), 1) if qd["alarms"] else 0.0
+                avg_tech = round(float(np.mean(qd["techs"])), 1) if qd["techs"] else 0.0
+                avg_sig = round(float(np.mean(qd["sigs"])), 1) if qd["sigs"] else 0.0
                 stats.append({
                     "quarter": q,
                     "articles_count": qd["count"],
@@ -413,64 +426,104 @@ class EnhancementsService:
     def generate_executive_audit_brief(articles: List[Dict[str, Any]], entropies: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         NEW FEATURE 7: Automated Bias Audit Brief Generator.
-        Synthesizes statistical results into an executive Markdown intelligence brief.
+        Synthesizes dynamically computed corpus statistics into an executive Markdown brief.
         """
-        now = datetime.now()
-        total_arts = len(articles)
-        top_source = entropies[0]["source"] if entropies else "Reuters"
-        lowest_source = entropies[-1]["source"] if entropies else "The Register"
+        from backend.app.services.ml_classifier import ml_service
 
-        # Count framing
+        now = datetime.now(timezone.utc)
+        total_arts = len(articles)
+        unique_sources = len({a.get("source_domain") or a.get("source") for a in articles if a.get("source_domain") or a.get("source")})
+        quarters = sorted({a.get("quarter") for a in articles if a.get("quarter") and a.get("quarter") != "Unknown"})
+        quarter_span = f"{quarters[0]} – {quarters[-1]}" if quarters else "Active Window"
+
+        top_source = entropies[0]["source"] if entropies else "N/A"
+        top_entropy_pct = round(entropies[0]["composite_normalized_entropy"] * 100, 1) if entropies else 0.0
+        lowest_source = entropies[-1]["source"] if entropies else "N/A"
+        lowest_entropy_pct = round(entropies[-1]["composite_normalized_entropy"] * 100, 1) if entropies else 0.0
+
+        provenance = next((a.get("data_provenance") for a in articles if a.get("data_provenance")), "Synthetic demo seed data")
+
         framings = {"Sensational/Alarmist": 0, "Technical/Substantive": 0, "Balanced/Neutral": 0}
         for a in articles:
             f = a.get("framing")
             if f in framings:
                 framings[f] += 1
 
+        safe_total = max(1, total_arts)
+        alarmist_pct = round(framings["Sensational/Alarmist"] / safe_total * 100, 1)
+        technical_pct = round(framings["Technical/Substantive"] / safe_total * 100, 1)
+
+        attack_counts = Counter(a.get("attack_type", "Unspecified") for a in articles if a.get("attack_type"))
+        top_attack, top_attack_n = attack_counts.most_common(1)[0] if attack_counts else ("N/A", 0)
+        top_attack_pct = round((top_attack_n / safe_total) * 100, 1)
+
+        chi_attack = StatsEngine.calculate_chi_square(articles, "attack_type")
+        chi_finding = (
+            f"χ² = {chi_attack.get('chi2_statistic', 0.0)}, p = {chi_attack.get('p_value', 1.0):.3e}, df = {chi_attack.get('degrees_of_freedom', 0)}"
+            if chi_attack.get("assumptions_met")
+            else f"χ² = {chi_attack.get('chi2_statistic', 0.0)} (exploratory; expected-cell assumptions unmet)"
+        )
+        chi_decision = "Null Hypothesis Rejected (p < 0.05)" if chi_attack.get("reject_null") else "Exploratory / Not Rejected"
+
+        bench = ml_service.benchmark_metrics if ml_service.is_trained else {}
+        proposed_metrics = (bench.get("models") or {}).get("Multinomial Logistic Regression (Proposed)", {})
+        ml_finding = (
+            f"Macro F1 = {round(proposed_metrics.get('f1_macro', 0.0) * 100, 1)}%, "
+            f"Weighted F1 = {round((proposed_metrics.get('f1_weighted') or 0.0) * 100, 1)}%, "
+            f"Acc = {round(proposed_metrics.get('accuracy', 0.0) * 100, 1)}% "
+            f"(n_test = {bench.get('test_set_size', 0)}, scope = {bench.get('feature_scope', 'title_only')})"
+            if proposed_metrics
+            else "Model not yet evaluated"
+        )
+        ml_decision = "Leakage-Free Held-Out Baseline" if proposed_metrics else "Unverified"
+
         md = f"""# EXECUTIVE MEDIA BIAS AUDIT BRIEF
 **Platform:** CyberBiasLens Pro  
-**Standard:** Quantitative Media Bias Assessment  
 **Generated At:** {now.strftime('%B %d, %Y - %H:%M:%S UTC')}  
-**Corpus Analyzed:** {total_arts} Cybersecurity Threat Reports (2024–2025)
+**Corpus Analyzed:** {total_arts} Cybersecurity Reports across {unique_sources} Outlets ({quarter_span})  
+**Data Provenance:** {provenance}
 
 ---
 
-## 1. Executive Summary & Key Findings
-This computational audit evaluates media reporting distributions across international cybersecurity news outlets. Using **Chi-Square Tests of Independence (Chi2)**, **Shannon Diversity Entropy (H)**, and **Multinomial Logistic Regression**, the empirical evidence rejects the null hypothesis of reporting independence (p < 0.001), confirming systemic media bias in cybersecurity journalism:
+## 1. Corpus Descriptive Summary
+This report summarizes dynamically computed statistics over the active configured corpus. Statistical specialization across outlets measures reporting concentration and framing differences, not causal intent.
 
-- **Availability Bias Fixation:** Outlets display an acute fixation on Ransomware and Zero-Day headlines (+28% above systemic baseline), while under-reporting critical infrastructure SCADA and supply chain vulnerabilities (-14% below baseline).
-- **Diversity Spectrum:** **{top_source}** achieved the highest Shannon entropy score ({int(entropies[0]['composite_normalized_entropy']*100)}%), indicating broad generalized coverage. In contrast, specialized outlets such as **{lowest_source}** concentrated heavily on exploit mechanics and snark.
-- **Sensationalism Index (SSTI):** {framings['Sensational/Alarmist']} of {total_arts} articles ({round(framings['Sensational/Alarmist']/total_arts*100, 1)}%) were classified as *Clickbait Alarmism*, characterized by exaggerated catastrophic adjectives and suppressed CVE/technical mitigation guidance.
+- **Most Frequent Threat Category:** **{top_attack}** accounts for {top_attack_n} of {total_arts} records ({top_attack_pct}%).
+- **Diversity Spectrum:** **{top_source}** achieved the highest composite normalized Shannon entropy ({top_entropy_pct}%), whereas **{lowest_source}** recorded {lowest_entropy_pct}%.
+- **Heuristic Framing Rubric (SSTI):** {framings['Sensational/Alarmist']} of {total_arts} articles ({alarmist_pct}%) were flagged *Sensational/Alarmist* and {framings['Technical/Substantive']} ({technical_pct}%) *Technical/Substantive* by the rule-based rubric.
 
 ---
 
-## 2. Statistical Validation Metrics
-| Metric | Computational Engine | Empirical Finding | Decision |
+## 2. Statistical & ML Evaluation Metrics
+| Metric | Computational Engine | Measured Result | Interpretation |
 | :--- | :--- | :--- | :--- |
-| **Independence Test (Chi2)** | Scipy Chi2 Contingency | Chi2 > 45.2, p < 0.001, df = 27 | **Null Hypothesis Rejected** |
-| **Reporting Entropy (H)** | Shannon Information Theory | H_norm = 0.684 across corpus | Statistically Significant Specialization |
-| **Model Macro F1** | Multinomial Logistic Regression | 88.5% Macro F1 vs Baselines | Superior to Naive Bayes & OVR |
+| **Independence Test (Chi2 — Attack Type)** | Scipy Chi2 Contingency | {chi_finding} | **{chi_decision}** |
+| **Reporting Entropy (H)** | Shannon Information Theory | Top: {top_source} ({top_entropy_pct}%) / Low: {lowest_source} ({lowest_entropy_pct}%) | Dynamically Computed |
+| **Multinomial Logistic Regression** | TF-IDF (train-fit only, text-only) | {ml_finding} | **{ml_decision}** |
 
 ---
 
-## 3. Recommended Analyst Mitigation Directives
-1. **Apply Cognitive De-Biasing:** When monitoring breaking threat alerts from generalist media, corroborate telemetry with high-entropy wire services and high-technical depth outlets (e.g. Krebs on Security, SecurityWeek).
-2. **Consult Multi-Lingual Regional Telemetry:** Review local language reporting to filter out geopolitical exaggeration from Western wire feeds.
-3. **Audit SSTI Scores Prior to SOC Escalation:** Suppress emergency notifications for articles scoring below 40 on the Technical Actionable Substance index.
+## 3. Analyst Recommendations
+1. **Cross-Source Corroboration:** Pair niche/low-entropy specialist outlets with high-entropy general wires when evaluating emerging campaigns.
+2. **Verify Statistical Assumptions:** Check expected-cell counts alongside χ² p-values before generalizing from long-tail outlets.
+3. **Treat Heuristic SSTI & Title Classifiers as Triage Signals:** Review primary vendor/CERT advisories before incident escalation.
 
 ---
-*Report certified by CyberBiasLens Pro Automated Intelligence Engine.*
+*Generated dynamically by CyberBiasLens Pro from the active corpus. Limitations and dataset provenance apply.*
 """
         return {
             "brief_id": f"brief_{now.strftime('%Y%m%d_%H%M%S')}",
-            "generated_at": now.isoformat() + "Z",
+            "generated_at": now.isoformat().replace("+00:00", "Z"),
             "title": f"Cybersecurity Media Bias Intelligence Audit ({now.strftime('%b %Y')})",
-            "executive_summary": f"Audit of {total_arts} articles confirms statistically significant media bias (p < 0.001). {round(framings['Sensational/Alarmist']/total_arts*100, 1)}% of reports categorized as alarmist.",
+            "executive_summary": (
+                f"Computed summary of {total_arts} articles across {unique_sources} sources ({quarter_span}): "
+                f"leading category is {top_attack} ({top_attack_pct}%), and {alarmist_pct}% are flagged alarmist by the title/text heuristic rubric."
+            ),
             "markdown_content": md,
             "key_metrics": {
                 "total_articles": total_arts,
-                "alarmist_pct": round(framings['Sensational/Alarmist']/total_arts*100, 1),
-                "technical_pct": round(framings['Technical/Substantive']/total_arts*100, 1),
+                "alarmist_pct": alarmist_pct,
+                "technical_pct": technical_pct,
                 "highest_entropy_source": top_source,
                 "lowest_entropy_source": lowest_source
             }
@@ -535,22 +588,36 @@ This computational audit evaluates media reporting distributions across internat
     def cluster_stories_semantically(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
         Automated Semantic Story Clustering:
-        Clusters incidents dynamically using token overlap, CVE alignment, and threat actor / topic matching.
-        Computes Story Convergence vs. Divergence Score (0-100), severity spread, and attack-label disagreement.
+        Clusters incidents dynamically using pre-assigned cluster IDs, CVE alignment,
+        or informative multi-token title signatures within the same publication month.
         """
-        # First check if articles have pre-assigned clusters, otherwise cluster dynamically
+        stop_tokens = {
+            "cyber", "cybersecurity", "security", "attack", "attacks", "threat",
+            "threats", "report", "reports", "reported", "after", "using", "about",
+            "their", "first", "these", "which", "found", "could", "against",
+            "world", "group", "users", "system", "systems", "company", "million",
+            "billion", "hackers", "hacker", "breach", "data", "under", "latest",
+            "update", "critical", "major", "alert", "warning", "over", "into",
+            "with", "from", "more", "than", "amid", "says", "warns", "reveals",
+        }
         clusters_map = {}
         for a in articles:
             c_id = a.get("story_cluster")
             if not c_id:
-                # Dynamic clustering by key tokens and attack type
                 cve = a.get("cve_ids", [])
                 if cve:
                     c_id = f"cve_{cve[0].lower().replace('-', '_')}"
                 else:
-                    words = [w.lower() for w in a.get("title", "").split() if len(w) > 4 and w.isalnum()]
-                    token = words[0] if words else "cyber_threat"
-                    c_id = f"cluster_{a.get('attack_type', 'generic').lower()}_{token}"
+                    words = [
+                        w.lower()
+                        for w in a.get("title", "").split()
+                        if len(w) > 4 and w.isalnum() and w.lower() not in stop_tokens
+                    ]
+                    if len(words) < 2:
+                        continue
+                    month = str(a.get("publication_date") or "")[:7] or "undated"
+                    signature = "_".join(sorted(words[:3]))
+                    c_id = f"cluster_{month}_{signature}"
 
             clusters_map.setdefault(c_id, []).append(a)
 
@@ -609,8 +676,8 @@ This computational audit evaluates media reporting distributions across internat
                 "outlets": outlets_info
             })
 
-        views.sort(key=lambda x: x["divergence_score"], reverse=True)
-        return views
+        views.sort(key=lambda x: (x["outlets_count"], x["divergence_score"]), reverse=True)
+        return views[:40]
 
     @staticmethod
     def generate_neutral_rewrite(headline: str, content: str, source_domain: str = "custom.com") -> Dict[str, Any]:
@@ -744,7 +811,7 @@ This computational audit evaluates media reporting distributions across internat
         """
         alerts = []
         import uuid
-        now_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 
         for r in rules:
             if not r.get("enabled", True):

@@ -112,7 +112,13 @@ async def get_regional_narrative_gaps():
 @router.get("/heatmaps")
 async def get_heatmap_matrices():
     articles = db_manager.get_all_articles()
-    sources = sorted(list(set(a.get("source", "Unknown") for a in articles)))
+    from collections import Counter
+    source_counts = Counter(a.get("source", "Unknown") for a in articles)
+    sources = [src for src, _ in source_counts.most_common(20)]
+
+    attack_cols = list(ATTACK_TYPES)
+    if any(a.get("attack_type") == "Unspecified" for a in articles):
+        attack_cols.append("Unspecified")
 
     def build_matrix(feature_list, feature_name):
         matrix = []
@@ -127,8 +133,8 @@ async def get_heatmap_matrices():
     return {
         "sources": sources,
         "attack_type_heatmap": {
-            "columns": ATTACK_TYPES,
-            "data": build_matrix(ATTACK_TYPES, "attack_type")
+            "columns": attack_cols,
+            "data": build_matrix(attack_cols, "attack_type")
         },
         "industry_heatmap": {
             "columns": INDUSTRIES,

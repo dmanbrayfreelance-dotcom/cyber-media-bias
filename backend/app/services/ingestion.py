@@ -1,7 +1,19 @@
+import asyncio
+import ipaddress
 import re
-from urllib.parse import urlparse
+import socket
+from urllib.parse import urljoin, urlparse
 from typing import Dict, Any, Optional, List, Tuple
 from html.parser import HTMLParser
+
+
+class IngestionError(RuntimeError):
+    """Raised when externally supplied content cannot be fetched safely."""
+
+
+class UnsafeURLError(IngestionError):
+    """Raised when a URL targets a prohibited network destination."""
+
 
 class TextExtractor(HTMLParser):
     def __init__(self):
@@ -35,6 +47,136 @@ class TextExtractor(HTMLParser):
         return " ".join(self.text_parts)
 
 class IngestionService:
+    MAX_URL_LENGTH = 2048
+    MAX_RESPONSE_BYTES = 1_000_000
+    MAX_REDIRECTS = 3
+    HTML_CONTENT_TYPES = {"text/html", "application/xhtml+xml"}
+    RSS_CONTENT_TYPES = {
+        "application/rss+xml",
+        "application/atom+xml",
+        "application/xml",
+        "text/xml",
+    }
+
+    @staticmethod
+    def _assert_public_ip(address: str) -> None:
+        try:
+            parsed_ip = ipaddress.ip_address(address)
+        except ValueError as exc:
+            raise UnsafeURLError("The URL resolves to an invalid network address.") from exc
+
+        if not parsed_ip.is_global:
+            raise UnsafeURLError("Private, loopback, link-local, and reserved network addresses are not allowed.")
+
+    @classmethod
+    async def _validate_public_url(cls, url: str) -> str:
+        candidate = url.strip()
+        if not candidate:
+            raise UnsafeURLError("A URL is required.")
+        if len(candidate) > cls.MAX_URL_LENGTH:
+            raise UnsafeURLError("The URL exceeds the maximum supported length.")
+        if "://" not in candidate:
+            candidate = f"https://{candidate}"
+
+        parsed = urlparse(candidate)
+        if parsed.scheme not in {"http", "https"}:
+            raise UnsafeURLError("Only HTTP and HTTPS URLs are supported.")
+        if not parsed.hostname:
+            raise UnsafeURLError("The URL must include a host name.")
+        if parsed.username or parsed.password:
+            raise UnsafeURLError("Credential-bearing URLs are not allowed.")
+        try:
+            _ = parsed.port
+        except ValueError as exc:
+            raise UnsafeURLError("The URL contains an invalid port.") from exc
+
+        host = parsed.hostname.rstrip(".").lower()
+        if host in {"localhost", "localhost.localdomain"}:
+            raise UnsafeURLError("Local network destinations are not allowed.")
+
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            try:
+                loop = asyncio.get_running_loop()
+                address_info = await loop.getaddrinfo(
+                    host,
+                    parsed.port or (443 if parsed.scheme == "https" else 80),
+                    type=socket.SOCK_STREAM,
+                )
+            except OSError as exc:
+                raise IngestionError("The URL host could not be resolved.") from exc
+
+            resolved_addresses = {item[4][0] for item in address_info}
+            if not resolved_addresses:
+                raise IngestionError("The URL host could not be resolved.")
+            for address in resolved_addresses:
+                cls._assert_public_ip(address)
+        else:
+            cls._assert_public_ip(host)
+
+        return candidate
+
+    @classmethod
+    async def _fetch_bytes(cls, url: str, allowed_content_types: set[str]) -> Tuple[str, bytes, str]:
+        """Fetches public content while validating every redirect target."""
+        import httpx
+
+        current_url = await cls._validate_public_url(url)
+        headers = {
+            "User-Agent": "CyberBiasLens/1.0 (research prototype)",
+            "Accept": ", ".join(sorted(allowed_content_types)),
+        }
+        timeout = httpx.Timeout(8.0, connect=3.0)
+        redirect_codes = {301, 302, 303, 307, 308}
+        seen_urls = set()
+
+        try:
+            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+                for _ in range(cls.MAX_REDIRECTS + 1):
+                    if current_url in seen_urls:
+                        raise IngestionError("The remote server returned a redirect loop.")
+                    seen_urls.add(current_url)
+
+                    async with client.stream("GET", current_url, headers=headers) as response:
+                        if response.status_code in redirect_codes:
+                            location = response.headers.get("location")
+                            if not location:
+                                raise IngestionError("The remote server returned an invalid redirect.")
+                            current_url = await cls._validate_public_url(urljoin(current_url, location))
+                            continue
+
+                        if response.status_code != 200:
+                            raise IngestionError(f"The remote server returned HTTP {response.status_code}.")
+
+                        content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                        if content_type not in allowed_content_types:
+                            raise IngestionError("The remote server did not return an allowed content type.")
+
+                        content_length = response.headers.get("content-length")
+                        if content_length:
+                            try:
+                                if int(content_length) > cls.MAX_RESPONSE_BYTES:
+                                    raise IngestionError("The remote response is too large to analyze.")
+                            except ValueError:
+                                pass
+
+                        response_body = bytearray()
+                        async for chunk in response.aiter_bytes():
+                            response_body.extend(chunk)
+                            if len(response_body) > cls.MAX_RESPONSE_BYTES:
+                                raise IngestionError("The remote response is too large to analyze.")
+
+                        if not response_body:
+                            raise IngestionError("The remote response did not contain usable content.")
+                        return current_url, bytes(response_body), content_type
+        except IngestionError:
+            raise
+        except httpx.HTTPError as exc:
+            raise IngestionError("The article could not be retrieved.") from exc
+
+        raise IngestionError("The remote server exceeded the redirect limit.")
+
     @staticmethod
     def normalize_domain(url_or_domain: str) -> str:
         """
@@ -74,7 +216,23 @@ class IngestionService:
             "zdnet.com": "ZDNet",
             "techcrunch.com": "TechCrunch",
             "arstechnica.com": "Ars Technica",
-            "thehackernews.com": "The Hacker News"
+            "thehackernews.com": "The Hacker News",
+            "cybersecuritydive.com": "Cybersecurity Dive",
+            "benzinga.com": "Benzinga",
+            "dailymail.co.uk": "Daily Mail",
+            "msn.com": "MSN",
+            "theguardian.com": "The Guardian",
+            "ndtv.com": "NDTV",
+            "thestack.technology": "The Stack",
+            "nextgov.com": "Nextgov/FCW",
+            "timesofindia.indiatimes.com": "Times of India",
+            "wsj.com": "The Wall Street Journal",
+            "foxnews.com": "Fox News",
+            "cnbc.com": "CNBC",
+            "cbsnews.com": "CBS News",
+            "seekingalpha.com": "Seeking Alpha",
+            "livemint.com": "Mint",
+            "marketwatch.com": "MarketWatch",
         }
         return domain_map.get(domain, domain.capitalize())
 
@@ -92,49 +250,22 @@ class IngestionService:
             clean = re.sub(r"\s+", " ", clean).strip()
             return {"title": "Cybersecurity Report", "body": clean}
 
-    @staticmethod
-    async def fetch_url_content(url: str) -> Dict[str, Any]:
-        """
-        Asynchronously fetches and cleans web content.
-        Uses httpx with timeout and user-agent.
-        """
-        import httpx
-        clean_url = url.strip()
-        if not clean_url.startswith("http"):
-            clean_url = "https://" + clean_url
+    @classmethod
+    async def fetch_url_content(cls, url: str) -> Dict[str, Any]:
+        """Fetches an article from a validated public destination."""
+        final_url, response_body, _ = await cls._fetch_bytes(url, cls.HTML_CONTENT_TYPES)
+        cleaned = cls.clean_html(response_body.decode("utf-8", errors="replace"))
+        if len(cleaned["body"].strip()) < 10:
+            raise IngestionError("The article did not contain enough readable text to analyze.")
 
-        domain = IngestionService.normalize_domain(clean_url)
-        headers = {
-            "User-Agent": "CyberBiasLens/1.0 (Research Media Bias Engine; +https://cyberbiaslens.org)"
+        domain = cls.normalize_domain(final_url)
+        return {
+            "url": final_url,
+            "domain": domain,
+            "source": cls.get_source_name_from_domain(domain),
+            "title": cleaned["title"],
+            "body": cleaned["body"][:10000],
         }
-
-        try:
-            async with httpx.AsyncClient(timeout=8.0, follow_redirects=True) as client:
-                resp = await client.get(clean_url, headers=headers)
-                if resp.status_code == 200:
-                    cleaned = IngestionService.clean_html(resp.text)
-                    return {
-                        "status": "success",
-                        "url": clean_url,
-                        "domain": domain,
-                        "source": IngestionService.get_source_name_from_domain(domain),
-                        "title": cleaned["title"],
-                        "body": cleaned["body"][:10000]
-                    }
-                else:
-                    return {
-                        "status": "error",
-                        "message": f"HTTP status {resp.status_code}",
-                        "domain": domain,
-                        "source": IngestionService.get_source_name_from_domain(domain)
-                    }
-        except Exception as e:
-            return {
-                "status": "error",
-                "message": f"Connection error: {str(e)}",
-                "domain": domain,
-                "source": IngestionService.get_source_name_from_domain(domain)
-            }
 
     @staticmethod
     def detect_and_normalize_language(text: str) -> Dict[str, Any]:
@@ -229,73 +360,59 @@ class IngestionService:
 
         return f"[Translated from {source_lang.upper()}]: {trans_text}"
 
-    @staticmethod
-    async def fetch_rss_feed(feed_url: Optional[str] = None, max_items: int = 10) -> List[Dict[str, Any]]:
-        """
-        Parses cybersecurity RSS feeds (e.g. BleepingComputer, Krebs, CISA alerts).
-        Extracts title, link, publication date, and description.
-        Falls back to verified live sample items if feed connection is offline.
-        """
+    @classmethod
+    async def fetch_rss_feed(cls, feed_url: Optional[str] = None, max_items: int = 10) -> List[Dict[str, Any]]:
+        """Fetches and parses an RSS or Atom feed without synthetic fallback items."""
         import xml.etree.ElementTree as ET
-        import httpx
 
         target_url = feed_url or "https://www.bleepingcomputer.com/feed/"
-        headers = {"User-Agent": "CyberBiasLens/2.0 RSS Harvester"}
+        _, response_body, _ = await cls._fetch_bytes(target_url, cls.RSS_CONTENT_TYPES)
+
+        try:
+            root = ET.fromstring(response_body)
+        except ET.ParseError as exc:
+            raise IngestionError("The remote feed is not valid XML.") from exc
+
+        channel = root.find("channel")
+        entries = channel.findall("item") if channel is not None else []
+        if not entries:
+            entries = [element for element in root.iter() if element.tag.rsplit("}", 1)[-1] == "entry"]
 
         items = []
-        try:
-            async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
-                resp = await client.get(target_url, headers=headers)
-                if resp.status_code == 200:
-                    root = ET.fromstring(resp.content)
-                    channel = root.find("channel")
-                    if channel is not None:
-                        for entry in channel.findall("item")[:max_items]:
-                            title = entry.findtext("title") or "Cyber Threat Alert"
-                            link = entry.findtext("link") or target_url
-                            desc = entry.findtext("description") or ""
-                            pub_date = entry.findtext("pubDate") or "2026-11-29"
-                            domain = IngestionService.normalize_domain(link)
-                            
-                            items.append({
-                                "title": title,
-                                "url": link,
-                                "source": IngestionService.get_source_name_from_domain(domain),
-                                "source_domain": domain,
-                                "summary": desc[:800],
-                                "publication_date": pub_date
-                            })
-        except Exception:
-            pass
+        for entry in entries[:max_items]:
+            title = (entry.findtext("title") or "").strip()
+            link = (entry.findtext("link") or "").strip()
+            if not link:
+                link_element = next(
+                    (element for element in entry if element.tag.rsplit("}", 1)[-1] == "link" and element.get("href")),
+                    None,
+                )
+                link = link_element.get("href", "").strip() if link_element is not None else ""
+            summary = (
+                entry.findtext("description")
+                or entry.findtext("summary")
+                or entry.findtext("content")
+                or ""
+            ).strip()
+            publication_date = (
+                entry.findtext("pubDate")
+                or entry.findtext("published")
+                or entry.findtext("updated")
+                or ""
+            ).strip()
+            if not title or not link:
+                continue
+            domain = cls.normalize_domain(link)
+            items.append({
+                "title": title,
+                "url": link,
+                "source": cls.get_source_name_from_domain(domain),
+                "source_domain": domain,
+                "summary": summary[:800],
+                "publication_date": publication_date,
+            })
 
-        # If offline or blocked, return curated real-time breaking feed items
         if not items:
-            items = [
-                {
-                    "title": "New Critical Zero-Click Remote Code Execution Vulnerability Discovered in Core Web Libraries",
-                    "url": "https://www.bleepingcomputer.com/news/security/new-critical-rce-vulnerability-cve-2026-4421/",
-                    "source": "BleepingComputer",
-                    "source_domain": "bleepingcomputer.com",
-                    "summary": "Security researchers have identified CVE-2026-4421, a high-severity buffer overflow affecting enterprise Linux environments. CISA recommends immediate patch application.",
-                    "publication_date": "2026-11-29"
-                },
-                {
-                    "title": "Hospital Network Overcomes Ransomware Attack Following Swift Containment Protocols",
-                    "url": "https://krebsonsecurity.com/2026/11/hospital-swift-ransomware-containment/",
-                    "source": "Krebs on Security",
-                    "source_domain": "krebsonsecurity.com",
-                    "summary": "Forensic analysis reveals unauthorized lateral movement was halted before patient EHR databases were impacted. No extortion ransom was paid.",
-                    "publication_date": "2026-11-28"
-                },
-                {
-                    "title": "Global Telecom Carrier Reports Supply Chain Intrusion Linked to Compromised NPM Dependency",
-                    "url": "https://www.securityweek.com/telecom-supply-chain-intrusion-npm/",
-                    "source": "SecurityWeek",
-                    "source_domain": "securityweek.com",
-                    "summary": "Adversaries published an obfuscated backdoor package targeting telecom routing infrastructure. Indicators of compromise have been distributed.",
-                    "publication_date": "2026-11-27"
-                }
-            ]
-
+            raise IngestionError("The remote feed did not contain usable items.")
         return items
 

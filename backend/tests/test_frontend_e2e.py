@@ -5,8 +5,8 @@ import time
 import os
 import re
 
-FRONTEND_URL = "http://127.0.0.1:5188"
-BACKEND_URL = "http://127.0.0.1:8088/api"
+FRONTEND_URL = os.getenv("E2E_FRONTEND_URL", "http://127.0.0.1:5173")
+BACKEND_URL = os.getenv("E2E_BACKEND_URL", "http://127.0.0.1:8000/api")
 
 def log(msg, status="INFO"):
     print(f"[{status}] {msg}")

@@ -53,6 +53,8 @@ async def test_live_analysis_endpoint():
     assert res.alarmist_score > 0
     assert res.technical_score > 0
     assert len(res.shap_attributions) > 0
+    assert res.scoring_method == "heuristic_rubric"
+    assert "not validated model" in res.scoring_disclosure
 
 @pytest.mark.asyncio
 async def test_analytics_endpoints():

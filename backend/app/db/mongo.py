@@ -32,7 +32,7 @@ class MongoDatabaseManager:
 
     def _init_connection(self):
         """Attempts connection to MongoDB Atlas with fast resilient failover."""
-        if os.getenv("OFFLINE_MODE") == "1" or not settings.MONGODB_URI:
+        if settings.OFFLINE_MODE or not settings.MONGODB_URI:
             self.connected = False
             return
 
@@ -42,16 +42,15 @@ class MongoDatabaseManager:
                 serverSelectionTimeoutMS=5000,
                 connectTimeoutMS=5000,
                 socketTimeoutMS=5000,
-                tlsAllowInvalidCertificates=True
             )
             self.client.admin.command('ping')
             self.db = self.client[settings.DATABASE_NAME]
             self.connected = True
             logger.info("Successfully connected to MongoDB Atlas!")
             self._seed_database_if_empty()
-        except (ConnectionFailure, ServerSelectionTimeoutError, Exception) as e:
+        except (ConnectionFailure, ServerSelectionTimeoutError, Exception):
             self.connected = False
-            logger.warning(f"Operating in resilient In-Memory Seed mode ({e}).")
+            logger.warning("MongoDB connection is unavailable; operating with the local data store.")
 
     def _seed_database_if_empty(self):
         """Seeds MongoDB Atlas collection if empty."""

@@ -1,19 +1,21 @@
 from fastapi import APIRouter, HTTPException, Query
 from typing import List, Optional
-import uuid
-from datetime import datetime
+from fastapi import APIRouter, HTTPException, Query, status
 
 from backend.app.models.schemas import (
     LiveAnalysisRequest, LiveAnalysisResponse, ArticleItem,
     MultilingualAnalysisRequest, MultilingualAnalysisResponse,
     NeutralRewriteRequest, NeutralRewriteResponse
 )
+from backend.app.config import settings
 from backend.app.db.mongo import db_manager
-from backend.app.services.ingestion import IngestionService
+from backend.app.services.ingestion import IngestionError, IngestionService, UnsafeURLError
 from backend.app.services.extractor import ExtractorService
 from backend.app.services.ml_classifier import ml_service
 from backend.app.services.stats_engine import StatsEngine
 from backend.app.services.enhancements import EnhancementsService
+from backend.app.services.llm_classifier import LLMInferenceError, llm_classifier
+from backend.app.services.ner_service import ner_service
 
 router = APIRouter(prefix="/analyze", tags=["Real-Time Bias Analysis"])
 
@@ -22,7 +24,7 @@ async def analyze_content(req: LiveAnalysisRequest):
     """
     Real-time bias analyzer endpoint:
     Accepts any cybersecurity news URL, raw article text, or social media post.
-    Returns structured bias scorecard, SSTI quadrant, and SHAP explainability attributions.
+    Returns a prototype scorecard and linear model-feature contributions when available.
     """
     raw_text = ""
     domain = "custom-input.org"
@@ -34,14 +36,14 @@ async def analyze_content(req: LiveAnalysisRequest):
         domain = IngestionService.normalize_domain(url)
         source_name = req.custom_source or IngestionService.get_source_name_from_domain(domain)
         
-        fetch_result = await IngestionService.fetch_url_content(url)
-        if fetch_result["status"] == "success":
-            raw_text = fetch_result["body"]
-            title = fetch_result["title"]
-        else:
-            # If network fetch is unavailable, treat URL string as title/text seed
-            title = f"Report from {domain}"
-            raw_text = f"URL Article Analysis: {url}. Investigation into cyber threat activities, vulnerabilities, and incident response."
+        try:
+            fetch_result = await IngestionService.fetch_url_content(url)
+        except UnsafeURLError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        except IngestionError as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        raw_text = fetch_result["body"]
+        title = fetch_result["title"]
     else:
         raw_text = req.content.strip()
         # Derive title from first line if available
@@ -54,11 +56,32 @@ async def analyze_content(req: LiveAnalysisRequest):
     if not raw_text or len(raw_text) < 10:
         raise HTTPException(status_code=400, detail="Input content is too short to analyze.")
 
-    # Run extraction and scoring
+    # Rule-based extraction remains the safe default. A configured LLM may
+    # override only the structured classification fields; failures are explicit.
     extracted = ExtractorService.analyze_full_text(raw_text, domain=domain)
+    inference_provider = "rule_based"
+    inference_model = None
+    inference_disclosure = "Rule-based prototype extraction; not an LLM result."
+    if llm_classifier.enabled:
+        try:
+            llm_result = await llm_classifier.classify(raw_text)
+        except LLMInferenceError as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        if not llm_result["cybersecurity_relevant"]:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The configured model marked this input as not cybersecurity-relevant.")
+        extracted["attack_type"] = llm_result["attack_type"]
+        extracted["affected_industry"] = llm_result["affected_industry"]
+        extracted["location"] = llm_result["location"]
+        extracted["significance_score"] = llm_result["event_significance"]
+        extracted["attack_type_confidence"] = llm_result["confidence"]
+        inference_provider = llm_result["provider"]
+        inference_model = llm_result["model"]
+        inference_disclosure = "Structured classification produced by the configured OpenAI model; verify model/version and prompt provenance."
     
-    # Run explainability (SHAP equivalent linear attribution)
-    shap_attrs = ml_service.explain_prediction(raw_text, extracted["attack_type"])
+    # The legacy response field name is retained for frontend compatibility. These
+    # are linear feature contributions, not SHAP values.
+    feature_attributions = ml_service.explain_prediction(raw_text, extracted["attack_type"])
+    ner_locations = ner_service.extract_locations(raw_text)
 
     # Fetch articles to get source entropy context and counter-narrative recommendations
     all_articles = db_manager.get_all_articles()
@@ -97,10 +120,18 @@ async def analyze_content(req: LiveAnalysisRequest):
         sentiment_score=extracted["sentiment_score"],
         alarmist_cues=extracted["alarmist_cues"],
         technical_cues=extracted["technical_cues"],
-        shap_attributions=shap_attrs,
+        shap_attributions=feature_attributions,
         source_entropy_context=source_context,
         divergence_flag=f"{extracted['ssti_quadrant']} detected" if extracted["alarmist_score"] > 65 else None,
         counter_narrative_sources=recs["recommended_balanced_outlets"]
+        ,inference_provider=inference_provider
+        ,inference_model=inference_model
+        ,inference_disclosure=inference_disclosure
+        ,ner_provider="spacy" if ner_service.status()["available"] else "heuristic"
+        ,ner_model=ner_service.status()["model"]
+        ,ner_locations=ner_locations
+        ,scoring_method="heuristic_rubric"
+        ,scoring_disclosure="Significance, sentiment, and framing are heuristic prototype outputs, not validated model predictions."
     )
 
 @router.get("/articles", response_model=List[ArticleItem])
@@ -126,7 +157,12 @@ async def list_articles(
 @router.post("/articles", response_model=ArticleItem)
 async def create_article(article: ArticleItem):
     """Inserts a new article into MongoDB and memory store."""
-    created = db_manager.insert_article(article.dict())
+    if not settings.ALLOW_DATA_MUTATIONS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Data mutation endpoints are disabled by default.",
+        )
+    created = db_manager.insert_article(article.model_dump())
     return created
 
 @router.post("/multilingual", response_model=MultilingualAnalysisResponse)
@@ -138,11 +174,13 @@ async def analyze_multilingual_content(req: MultilingualAnalysisRequest):
     """
     raw_text = req.text_or_url.strip()
     if raw_text.startswith("http://") or raw_text.startswith("https://"):
-        fetch_res = await IngestionService.fetch_url_content(raw_text)
-        if fetch_res["status"] == "success":
-            raw_text = f"{fetch_res['title']}\n{fetch_res['body']}"
-        else:
-            raw_text = f"Regional threat report from {raw_text}"
+        try:
+            fetch_res = await IngestionService.fetch_url_content(raw_text)
+        except UnsafeURLError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        except IngestionError as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+        raw_text = f"{fetch_res['title']}\n{fetch_res['body']}"
 
     # Detect language
     lang_info = IngestionService.detect_and_normalize_language(raw_text)
@@ -155,15 +193,11 @@ async def analyze_multilingual_content(req: MultilingualAnalysisRequest):
     domain = "regional-source.org"
     extracted = ExtractorService.analyze_full_text(translated, domain=domain)
 
-    # Compute Western Baseline Gap
-    # (Western mainstream average alarmism is ~68.0 vs regional state media deflection ~30.0)
-    western_baseline_alarm = 68.0
-    gap = round(abs(extracted["alarmist_score"] - western_baseline_alarm), 1)
-
-    if extracted["alarmist_score"] < 40:
-        framing_expl = f"Regional reporting minimizes catastrophic impact (Alarmism: {extracted['alarmist_score']:.1f}), emphasizing containment or deflecting attribution compared to Western baselines."
-    else:
-        framing_expl = f"Regional reporting displays acute alarmist escalation (Alarmism: {extracted['alarmist_score']:.1f}) targeting external threat actors."
+    gap = None
+    framing_expl = (
+        "No validated cross-regional baseline is configured. This prototype output "
+        "must not be interpreted as a measured regional framing gap."
+    )
 
     return MultilingualAnalysisResponse(
         detected_language=src_lang,

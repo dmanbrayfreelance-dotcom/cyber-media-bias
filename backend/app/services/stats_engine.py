@@ -1,3 +1,4 @@
+from collections import Counter
 import math
 import numpy as np
 from typing import List, Dict, Any, Tuple
@@ -5,6 +6,24 @@ from scipy.stats import chi2_contingency
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
 
 class StatsEngine:
+    @staticmethod
+    def _collapse_tail_sources(articles: List[Dict[str, Any]], max_top_sources: int = 12) -> List[Dict[str, Any]]:
+        """Aggregates long-tail outlets into 'Other Outlets' when > 20 distinct sources exist."""
+        source_counts = Counter(a.get("source", "Unknown") for a in articles)
+        if len(source_counts) <= 20:
+            return articles
+        top_sources = {src for src, _ in source_counts.most_common(max_top_sources)}
+        collapsed = []
+        for a in articles:
+            src = a.get("source", "Unknown")
+            if src in top_sources:
+                collapsed.append(a)
+            else:
+                copy_a = dict(a)
+                copy_a["source"] = "Other Outlets"
+                collapsed.append(copy_a)
+        return collapsed
+
     @staticmethod
     def calculate_chi_square(articles: List[Dict[str, Any]], feature_key: str) -> Dict[str, Any]:
         """
@@ -23,9 +42,11 @@ class StatsEngine:
                 "interpretation": "Insufficient data"
             }
 
+        prepared_articles = StatsEngine._collapse_tail_sources(articles)
+
         # Build list of distinct sources and categories
-        sources = sorted(list(set(a.get("source", "Unknown") for a in articles)))
-        categories = sorted(list(set(a.get(feature_key, "Unknown") for a in articles)))
+        sources = sorted(list(set(a.get("source", "Unknown") for a in prepared_articles)))
+        categories = sorted(list(set(a.get(feature_key, "Unknown") for a in prepared_articles)))
 
         if len(sources) < 2 or len(categories) < 2:
             return {
@@ -45,7 +66,7 @@ class StatsEngine:
         source_idx = {s: i for i, s in enumerate(sources)}
         cat_idx = {c: j for j, c in enumerate(categories)}
 
-        for a in articles:
+        for a in prepared_articles:
             s = a.get("source", "Unknown")
             c = a.get(feature_key, "Unknown")
             if s in source_idx and c in cat_idx:
@@ -54,17 +75,32 @@ class StatsEngine:
 
         try:
             chi2, p, dof, expected = chi2_contingency(table_matrix)
-            reject_null = bool(p < 0.05)
-            
-            if reject_null:
+            expected_cells_total = int(expected.size)
+            expected_cells_below_five = int(np.sum(expected < 5))
+            expected_cells_below_one = int(np.sum(expected < 1))
+            assumptions_met = (
+                expected_cells_below_one == 0
+                and (expected_cells_total - expected_cells_below_five) / expected_cells_total >= 0.80
+            )
+
+            if not assumptions_met:
+                reject_null = False
                 interp = (
-                    f"Statistically significant media bias detected (p={p:.4e} < 0.05). "
-                    f"The distribution of {feature_key.replace('_', ' ')} strongly depends on the reporting news source."
+                    "Chi-square approximation is unreliable because expected-frequency "
+                    "assumptions are not met. Treat this result as exploratory and "
+                    "aggregate sparse categories or use a suitable alternative."
+                )
+            elif p < 0.05:
+                reject_null = True
+                interp = (
+                    f"Statistically significant association detected (p={p:.4e} < 0.05). "
+                    f"The distribution of {feature_key.replace('_', ' ')} is associated with reporting source."
                 )
             else:
+                reject_null = False
                 interp = (
                     f"Fail to reject null hypothesis (p={p:.4f} >= 0.05). "
-                    f"No statistically significant reporting dependency found for {feature_key.replace('_', ' ')} across sources."
+                    f"No statistically significant association was found for {feature_key.replace('_', ' ')} across sources."
                 )
 
             return {
@@ -74,9 +110,13 @@ class StatsEngine:
                 "degrees_of_freedom": int(dof),
                 "contingency_table": nested_table,
                 "reject_null": reject_null,
-                "interpretation": interp
+                "interpretation": interp,
+                "expected_frequency_min": round(float(np.min(expected)), 4),
+                "expected_cells_below_five": expected_cells_below_five,
+                "expected_cells_total": expected_cells_total,
+                "assumptions_met": assumptions_met,
             }
-        except Exception as e:
+        except Exception:
             return {
                 "feature": feature_key,
                 "chi2_statistic": 0.0,
@@ -84,7 +124,11 @@ class StatsEngine:
                 "degrees_of_freedom": 0,
                 "contingency_table": nested_table,
                 "reject_null": False,
-                "interpretation": f"Error computing Chi-Square test: {str(e)}"
+                "interpretation": "Error computing the chi-square test.",
+                "expected_frequency_min": None,
+                "expected_cells_below_five": None,
+                "expected_cells_total": None,
+                "assumptions_met": None,
             }
 
     @staticmethod
@@ -92,6 +136,8 @@ class StatsEngine:
         """
         Calculates Shannon Entropy H(X) = - sum(p * log2(p)) and Normalized Entropy H / log2(K).
         """
+        if any(count < 0 for count in distribution.values()):
+            raise ValueError("Entropy counts must be non-negative.")
         total = sum(distribution.values())
         if total == 0:
             return 0.0, 0.0
@@ -145,18 +191,34 @@ class StatsEngine:
         Ranks sources from most diverse (Generalist) to least diverse (Niche/Specialized).
         """
         source_articles = {}
+        observed_attacks = set(ATTACK_TYPES)
+        observed_industries = set(INDUSTRIES)
+        observed_regions = set(REGIONS)
         for a in articles:
             s = a.get("source", "Unknown")
             source_articles.setdefault(s, []).append(a)
+            if a.get("attack_type"):
+                observed_attacks.add(a["attack_type"])
+            if a.get("affected_industry"):
+                observed_industries.add(a["affected_industry"])
+            if a.get("location"):
+                observed_regions.add(a["location"])
+
+        min_articles = 10 if len(source_articles) > 25 else 1
+        attack_keys = sorted(observed_attacks)
+        industry_keys = sorted(observed_industries)
+        region_keys = sorted(observed_regions)
 
         results = []
         for source, arts in source_articles.items():
+            if len(arts) < min_articles:
+                continue
             domain = arts[0].get("source_domain", "unknown.com")
-            
-            # Count distributions
-            att_counts = {k: 0 for k in ATTACK_TYPES}
-            ind_counts = {k: 0 for k in INDUSTRIES}
-            loc_counts = {k: 0 for k in REGIONS}
+
+            # Count distributions across all observed canonical labels
+            att_counts = {k: 0 for k in attack_keys}
+            ind_counts = {k: 0 for k in industry_keys}
+            loc_counts = {k: 0 for k in region_keys}
 
             for a in arts:
                 at = a.get("attack_type")
@@ -216,6 +278,10 @@ class StatsEngine:
         """
         epsilon = 1e-6
         all_keys = set(p_dist.keys()).union(set(q_dist.keys()))
+        if not all_keys:
+            return 0.0, 0.0
+        if any(value < 0 for value in p_dist.values()) or any(value < 0 for value in q_dist.values()):
+            raise ValueError("KL divergence inputs must be non-negative.")
 
         # Normalize with smoothing
         p_sum = sum(p_dist.values()) + len(all_keys) * epsilon
@@ -237,7 +303,7 @@ class StatsEngine:
         return round(float(kl), 4), round(float(jsd), 4)
 
     @classmethod
-    def calculate_pairwise_kl_matrix(cls, articles: List[Dict[str, Any]], dimension: str = "attack_type") -> List[Dict[str, Any]]:
+    def calculate_pairwise_kl_matrix(cls, articles: List[Dict[str, Any]], dimension: str = "attack_type", max_sources: int = 15) -> List[Dict[str, Any]]:
         """Computes pairwise KL divergence across the top reporting news sources."""
         source_counts = {}
         for a in articles:
@@ -246,7 +312,12 @@ class StatsEngine:
             source_counts.setdefault(s, {}).setdefault(cat, 0)
             source_counts[s][cat] += 1
 
-        sources = sorted(list(source_counts.keys()))
+        # Select top reporting sources by volume so pairwise expansion stays bounded and meaningful.
+        sources = sorted(
+            source_counts.keys(),
+            key=lambda s: sum(source_counts[s].values()),
+            reverse=True,
+        )[:max_sources]
         pairs = []
 
         for i in range(len(sources)):
@@ -289,15 +360,29 @@ class StatsEngine:
         if simulated_articles:
             combined_articles.extend(simulated_articles)
 
-        # 1. Priors over attack types
-        alpha_prior = 1.0  # Laplace smoothing pseudo-count
-        all_attacks = ATTACK_TYPES
+        # 1. Prior weights and a total concentration of one pseudo-observation.
+        # The posterior denominator must equal the sum of all numerator terms.
+        alpha_concentration = 1.0
+        extra_attacks = sorted({
+            a.get("attack_type")
+            for a in combined_articles
+            if a.get("attack_type") and a.get("attack_type") not in ATTACK_TYPES
+        })
+        all_attacks = list(ATTACK_TYPES) + extra_attacks
 
         if prior_mode == "uniform":
             priors = {att: 1.0 / len(all_attacks) for att in all_attacks}
         elif prior_mode == "custom" and custom_priors:
-            p_total = sum(custom_priors.values()) or 1.0
-            priors = {att: custom_priors.get(att, 1.0 / len(all_attacks)) / p_total for att in all_attacks}
+            raw_priors = {
+                att: max(0.0, float(custom_priors.get(att, 0.0)))
+                for att in all_attacks
+            }
+            p_total = sum(raw_priors.values())
+            priors = (
+                {att: raw_priors[att] / p_total for att in all_attacks}
+                if p_total > 0
+                else {att: 1.0 / len(all_attacks) for att in all_attacks}
+            )
         else:
             # Empirical prior from dataset
             counts = {att: 0 for att in all_attacks}
@@ -306,7 +391,8 @@ class StatsEngine:
                 if att in counts:
                     counts[att] += 1
             tot = sum(counts.values()) or 1
-            priors = {att: round(counts[att] / tot, 4) for att in all_attacks}
+            priors = {att: counts[att] / tot for att in all_attacks}
+        alpha = {att: alpha_concentration * priors[att] for att in all_attacks}
 
         # 2. Likelihood and Posteriors per source: P(Attack | Source)
         source_attack_counts = {}
@@ -326,19 +412,30 @@ class StatsEngine:
             if sig >= 4:
                 source_sig_counts[s]["high"] += 1
 
+        simulated_sources = {a.get("source", "Unknown") for a in (simulated_articles or [])}
+        ranked_sources = sorted(
+            source_attack_counts.keys(),
+            key=lambda s: (s in simulated_sources, sum(source_attack_counts[s].values())),
+            reverse=True,
+        )
+        selected_sources = ranked_sources[:30] if len(ranked_sources) > 30 else ranked_sources
+
         posteriors = {}
-        for s, att_map in source_attack_counts.items():
-            # Bayesian update: (count + alpha * prior) / (total + alpha)
+        for s in selected_sources:
+            att_map = source_attack_counts[s]
+            # Dirichlet-multinomial posterior mean:
+            # (observed count + alpha_k) / (source total + sum(alpha)).
             source_total = sum(att_map.values())
-            denominator = source_total + alpha_prior * len(all_attacks)
+            denominator = source_total + sum(alpha.values())
             posteriors[s] = {
-                att: round((att_map[att] + alpha_prior * priors.get(att, 0.1)) / denominator, 4)
+                (att): (att_map[att] + alpha[att]) / denominator
                 for att in all_attacks
             }
 
         # High significance posterior: P(Sig >= 4 | Source)
         sig_posteriors = {}
-        for s, sc in source_sig_counts.items():
+        for s in selected_sources:
+            sc = source_sig_counts[s]
             tot = sc["total"]
             high = sc["high"]
             # Beta(1, 1) prior update

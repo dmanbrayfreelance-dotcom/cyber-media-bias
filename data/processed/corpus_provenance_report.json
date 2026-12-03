@@ -1,0 +1,60 @@
+{
+  "input_file": "data\\external\\cybernews_structured_events_real.json",
+  "input_sha256": "e699553124e5d94166cb7e360d7ba75abde1027613f10e02acaeea4e24e0c3c1",
+  "output_file": "data\\processed\\cybernews_normalized_events.json",
+  "output_sha256": "32f432de92e623c1f3a39c0aba9f1ee7679d2ca79a3dc2cd52fb3bfe989ba18f",
+  "raw_record_count": 9314,
+  "duplicate_urls_removed": 367,
+  "normalized_record_count": 8947,
+  "unique_source_domains": 144,
+  "date_range": {
+    "min": "2023-10-03T22:09:01Z",
+    "max": "2024-12-10T03:47:21Z"
+  },
+  "quarters": {
+    "2023-Q4": 1575,
+    "2024-Q1": 1644,
+    "2024-Q2": 1987,
+    "2024-Q3": 2320,
+    "2024-Q4": 1421
+  },
+  "attack_type_counts": {
+    "Phishing": 1924,
+    "Zero-Day": 1346,
+    "Unspecified": 1285,
+    "Malware": 1216,
+    "APT": 1198,
+    "Insider Threat": 685,
+    "Supply Chain": 535,
+    "DDoS": 350,
+    "Ransomware": 237,
+    "Vulnerability": 146,
+    "Data Breach": 25
+  },
+  "industry_counts": {
+    "Technology & Software": 4627,
+    "Government & Defense": 1914,
+    "Finance & Banking": 769,
+    "Healthcare": 344,
+    "Energy & Critical Infrastructure": 301,
+    "Manufacturing": 211,
+    "Retail & E-Commerce": 208,
+    "Transportation & Logistics": 178,
+    "Media & Entertainment": 169,
+    "Education": 146,
+    "Other / Unspecified": 80
+  },
+  "region_counts": {
+    "Global": 4403,
+    "North America": 1990,
+    "Asia-Pacific": 1222,
+    "Europe": 1014,
+    "Middle East": 250,
+    "Africa": 45,
+    "Latin America": 23
+  },
+  "notes": [
+    "Structured labels (attack_type, affected_industry, location, country, significance_score, publication_date, source_domain) come from the owner-supplied CyberNewsDataURLs.xlsx workbook and are canonically mapped.",
+    "Framing, alarmist_score, technical_score, sentiment_score, and cve_ids are derived deterministically from article titles via ExtractorService heuristics because full article body text is not present in the workbook."
+  ]
+}

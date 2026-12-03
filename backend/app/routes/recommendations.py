@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import PlainTextResponse
 from typing import Dict, Any
 from datetime import datetime
@@ -9,6 +9,8 @@ from backend.app.services.enhancements import EnhancementsService
 from backend.app.models.schemas import AuditBriefResponse, RSSFeedIngestRequest, RSSFeedIngestResponse
 from backend.app.services.ingestion import IngestionService
 from backend.app.services.extractor import ExtractorService
+from backend.app.config import settings
+from backend.app.services.ingestion import IngestionError, IngestionService
 
 router = APIRouter(prefix="/recommendations", tags=["Balanced Recommendations & Reports"])
 
@@ -76,7 +78,15 @@ async def harvest_rss_threat_feed(req: RSSFeedIngestRequest):
     Fetches real cybersecurity feeds, extracts attributes/framing, persists new articles,
     and returns refreshed metrics.
     """
-    items = await IngestionService.fetch_rss_feed(req.feed_url, max_items=req.max_items)
+    if not settings.ALLOW_DATA_MUTATIONS:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="RSS ingestion is disabled by default.",
+        )
+    try:
+        items = await IngestionService.fetch_rss_feed(req.feed_url, max_items=req.max_items)
+    except IngestionError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     added_count = 0
     import uuid
 

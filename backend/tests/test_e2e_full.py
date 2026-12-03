@@ -1,8 +1,9 @@
+import os
 import pytest
 import httpx
 from typing import Dict, Any
 
-BASE_URL = "http://127.0.0.1:8088/api"
+BASE_URL = os.getenv("E2E_BASE_URL", "http://127.0.0.1:8000/api")
 
 @pytest.fixture(scope="session")
 def client():
@@ -157,12 +158,12 @@ def test_e2e_real_time_analyzer_social_post(client):
 
 def test_e2e_longitudinal_drift(client):
     """
-    Verifies 8-quarter temporal drift tracking (2024-Q1 to 2025-Q4).
+    Verifies temporal drift tracking across observed corpus quarters.
     """
     resp = client.get("/analytics/drift")
     assert resp.status_code == 200
     d = resp.json()
-    assert len(d["quarters"]) == 8
+    assert len(d["quarters"]) >= 4
     assert "Ransomware" in d["attack_trends"]
     assert len(d["source_drift"]) > 0
 
@@ -241,7 +242,7 @@ def test_e2e_echo_chamber_consensus_index(client):
 
 def test_e2e_dynamic_multilingual_pipeline(client):
     """
-    Verifies foreign language detection, English translation, and Western baseline gap scoring.
+    Verifies foreign language detection, English translation, and honest baseline disclosure.
     """
     payload = {
         "text_or_url": "美情报机构炒作中国网络攻击是捞取国防预算的惯用伎俩，相关指控缺乏技术依据。"
@@ -251,7 +252,7 @@ def test_e2e_dynamic_multilingual_pipeline(client):
     m = resp.json()
     assert m["detected_language"] == "zh"
     assert m["language_name"] == "Chinese"
-    assert m["western_baseline_gap_score"] > 20.0
+    assert m["western_baseline_gap_score"] is None
     assert len(m["translated_english_text"]) > 10
 
 def test_e2e_neutral_rewrite_assistant(client):
@@ -326,11 +327,12 @@ def test_e2e_audit_brief_and_exports(client):
 
 def test_e2e_live_rss_feed_harvester(client):
     """
-    Tests live RSS ingestion trigger with incremental recalculation.
+    Verifies RSS mutation gate when ALLOW_DATA_MUTATIONS=false or ingestion success when enabled.
     """
     resp = client.post("/recommendations/harvest-rss", json={"max_items": 3})
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["status"] == "success"
-    assert data["total_corpus_size"] >= 141
-    assert data["recalculated_metrics"]["active_sources_count"] >= 5
+    assert resp.status_code in (200, 403)
+    if resp.status_code == 200:
+        data = resp.json()
+        assert data["status"] == "success"
+        assert data["total_corpus_size"] >= 141
+        assert data["recalculated_metrics"]["active_sources_count"] >= 5

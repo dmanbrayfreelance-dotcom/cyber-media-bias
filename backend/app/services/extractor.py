@@ -10,11 +10,13 @@ ATTACK_TYPES = [
 INDUSTRIES = [
     "Finance & Banking", "Healthcare", "Technology & Software",
     "Energy & Critical Infrastructure", "Government & Defense",
-    "Retail & E-Commerce", "Telecommunications", "Education"
+    "Retail & E-Commerce", "Telecommunications", "Education",
+    "Manufacturing", "Transportation & Logistics", "Media & Entertainment",
+    "Other / Unspecified",
 ]
 
 REGIONS = [
-    "North America", "Europe", "Asia-Pacific", "Latin America", "Middle East", "Global"
+    "North America", "Europe", "Asia-Pacific", "Latin America", "Middle East", "Africa", "Global"
 ]
 
 ATTACK_LEXICONS = {
@@ -38,7 +40,10 @@ INDUSTRY_LEXICONS = {
     "Government & Defense": ["defense", "pentagon", "military", "fbi", "cisa", "nsa", "government", "embassy", "election", "ministry", "parliament", "white house", "nato"],
     "Retail & E-Commerce": ["retail", "e-commerce", "amazon", "target", "shopify", "store", "pos system", "shopping", "point-of-sale", "customer cards"],
     "Telecommunications": ["telecom", "telecommunications", "carrier", "at&t", "verizon", "t-mobile", "5g", "router", "cellular", "broadband", "isp"],
-    "Education": ["university", "school", "college", "campus", "district", "students", "academic", "professors", "k-12"]
+    "Education": ["university", "school", "college", "campus", "district", "students", "academic", "professors", "k-12"],
+    "Manufacturing": ["manufacturing", "factory", "industrial", "automotive", "semiconductor", "plant", "assembly line"],
+    "Transportation & Logistics": ["airline", "aviation", "maritime", "shipping", "freight", "railway", "transit", "logistics", "port"],
+    "Media & Entertainment": ["broadcaster", "media", "publishing", "streaming", "gaming", "newsroom", "entertainment"],
 }
 
 REGION_INDICATORS = {
@@ -47,6 +52,7 @@ REGION_INDICATORS = {
     "Asia-Pacific": ["asia", "china", "beijing", "japan", "tokyo", "australia", "sydney", "india", "delhi", "singapore", "taiwan", "south korea", "seoul"],
     "Latin America": ["brazil", "mexico", "colombia", "argentina", "chile", "latin america", "sao paulo"],
     "Middle East": ["middle east", "israel", "iran", "saudi arabia", "uae", "dubai", "tehran", "tel aviv", "qatar"],
+    "Africa": ["africa", "nigeria", "south africa", "kenya", "zambia", "egypt", "morocco", "ghana"],
     "Global": ["global", "worldwide", "international", "multinational", "across the globe"]
 }
 

@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Dict, Optional, Any, Union
+from typing import List, Dict, Optional, Any, Union, Literal
 from datetime import datetime
 
 class ArticleItem(BaseModel):
@@ -27,9 +27,9 @@ class ArticleItem(BaseModel):
     language: Optional[str] = "en"
 
 class LiveAnalysisRequest(BaseModel):
-    input_type: str = Field(default="text", description="'url', 'text', or 'social'")
-    content: str = Field(description="URL or raw cybersecurity article / post text")
-    custom_source: Optional[str] = None
+    input_type: Literal["url", "text", "social"] = Field(default="text", description="'url', 'text', or 'social'")
+    content: str = Field(min_length=10, max_length=30_000, description="URL or raw cybersecurity article / post text")
+    custom_source: Optional[str] = Field(default=None, max_length=255)
 
 class FeatureAttribution(BaseModel):
     feature: str
@@ -59,6 +59,14 @@ class LiveAnalysisResponse(BaseModel):
     source_entropy_context: Optional[Dict[str, Any]] = None
     divergence_flag: Optional[str] = None
     counter_narrative_sources: List[Dict[str, Any]] = []
+    inference_provider: str = "rule_based"
+    inference_model: Optional[str] = None
+    inference_disclosure: str = "Rule-based prototype extraction; not an LLM result."
+    ner_provider: str = "heuristic"
+    ner_model: Optional[str] = None
+    ner_locations: List[Dict[str, Any]] = []
+    scoring_method: str = "heuristic_rubric"
+    scoring_disclosure: str = "Significance, sentiment, and framing are heuristic prototype outputs, not validated model predictions."
 
 class ChiSquareTestItem(BaseModel):
     feature: str
@@ -68,6 +76,10 @@ class ChiSquareTestItem(BaseModel):
     contingency_table: Dict[str, Dict[Union[str, int], int]]
     reject_null: bool
     interpretation: str
+    expected_frequency_min: Optional[float] = None
+    expected_cells_below_five: Optional[int] = None
+    expected_cells_total: Optional[int] = None
+    assumptions_met: Optional[bool] = None
 
 class ShannonEntropyItem(BaseModel):
     source: str
@@ -108,11 +120,19 @@ class MLBenchmarkModelMetrics(BaseModel):
     precision_macro: float
     recall_macro: float
     f1_macro: float
+    f1_weighted: Optional[float] = None
+    support: Optional[Dict[str, int]] = None
+    confusion_matrix: Optional[List[List[int]]] = None
     per_class_f1: Dict[str, float]
 
 class MLBenchmarkResponse(BaseModel):
     target_variable: str
     test_set_size: int
+    corpus_size: Optional[int] = None
+    labeled_samples: Optional[int] = None
+    feature_scope: Optional[str] = None
+    leakage_checks: Optional[Dict[str, bool]] = None
+    temporal_eval: Optional[Dict[str, Any]] = None
     models: Dict[str, MLBenchmarkModelMetrics]
     top_features_per_class: Dict[str, List[Dict[str, Any]]]
 
@@ -194,9 +214,9 @@ class AuditBriefResponse(BaseModel):
 # ADVANCED NOVELTY EXTENSIONS SCHEMAS
 
 class MultilingualAnalysisRequest(BaseModel):
-    text_or_url: str = Field(description="Non-English or regional cybersecurity text / URL")
-    source_name: Optional[str] = "Regional Submission"
-    expected_language: Optional[str] = None  # e.g. "zh", "ru", "es", "hi", "te", "de"
+    text_or_url: str = Field(min_length=10, max_length=30_000, description="Non-English or regional cybersecurity text / URL")
+    source_name: Optional[str] = Field(default="Regional Submission", max_length=255)
+    expected_language: Optional[str] = Field(default=None, max_length=12)  # e.g. "zh", "ru", "es", "hi", "te", "de"
 
 class MultilingualAnalysisResponse(BaseModel):
     detected_language: str
@@ -211,14 +231,14 @@ class MultilingualAnalysisResponse(BaseModel):
     regional_framing: str
     regional_alarmist_score: float
     regional_technical_score: float
-    western_baseline_gap_score: float  # Divergence from Western baseline
+    western_baseline_gap_score: Optional[float] = None  # Unavailable until a validated baseline is configured
     framing_discrepancy_explanation: str
     cve_ids: List[str]
 
 class NeutralRewriteRequest(BaseModel):
-    headline: str
-    content: str
-    source_domain: Optional[str] = "input-article.com"
+    headline: str = Field(min_length=3, max_length=500)
+    content: str = Field(min_length=10, max_length=30_000)
+    source_domain: Optional[str] = Field(default="input-article.com", max_length=255)
 
 class NeutralRewriteResponse(BaseModel):
     original_headline: str
@@ -269,8 +289,8 @@ class ActiveBiasAlert(BaseModel):
     action_item: str
 
 class RSSFeedIngestRequest(BaseModel):
-    feed_url: Optional[str] = None
-    max_items: int = 10
+    feed_url: Optional[str] = Field(default=None, max_length=2048)
+    max_items: int = Field(default=10, ge=1, le=20)
     auto_recalculate: bool = True
 
 class RSSFeedIngestResponse(BaseModel):

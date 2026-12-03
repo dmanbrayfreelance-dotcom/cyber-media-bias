@@ -2,9 +2,9 @@ import asyncio
 import ipaddress
 import re
 import socket
-from urllib.parse import urljoin, urlparse
-from typing import Dict, Any, Optional, List, Tuple
 from html.parser import HTMLParser
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urljoin, urlparse
 
 
 class IngestionError(RuntimeError):
@@ -65,7 +65,10 @@ class IngestionService:
         except ValueError as exc:
             raise UnsafeURLError("The URL resolves to an invalid network address.") from exc
 
-        if not parsed_ip.is_global:
+        if not parsed_ip.is_global or parsed_ip.is_multicast or parsed_ip.is_unspecified:
+            raise UnsafeURLError("Private, loopback, link-local, and reserved network addresses are not allowed.")
+        mapped = getattr(parsed_ip, "ipv4_mapped", None)
+        if mapped is not None and not mapped.is_global:
             raise UnsafeURLError("Private, loopback, link-local, and reserved network addresses are not allowed.")
 
     @classmethod
@@ -91,7 +94,7 @@ class IngestionService:
             raise UnsafeURLError("The URL contains an invalid port.") from exc
 
         host = parsed.hostname.rstrip(".").lower()
-        if host in {"localhost", "localhost.localdomain"}:
+        if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".localhost")):
             raise UnsafeURLError("Local network destinations are not allowed.")
 
         try:
@@ -107,9 +110,9 @@ class IngestionService:
             except OSError as exc:
                 raise IngestionError("The URL host could not be resolved.") from exc
 
-            resolved_addresses = {item[4][0] for item in address_info}
+            resolved_addresses = {str(item[4][0]) for item in address_info}
             if not resolved_addresses:
-                raise IngestionError("The URL host could not be resolved.")
+                raise IngestionError("The URL host could not be resolved.") from None
             for address in resolved_addresses:
                 cls._assert_public_ip(address)
         else:
@@ -185,7 +188,7 @@ class IngestionService:
         """
         if not url_or_domain:
             return "unknown.com"
-        
+
         url = url_or_domain.strip().lower()
         if not (url.startswith("http://") or url.startswith("https://")):
             url = "https://" + url
@@ -283,7 +286,7 @@ class IngestionService:
         lower = text.lower()
         spanish_words = ["el", "la", "de", "en", "ataque", "cibernético", "seguridad", "vulnerabilidad", "gobierno"]
         german_words = ["der", "die", "das", "und", "sicherheitslücke", "angriff", "bundesamt", "cyberangriff"]
-        
+
         c_spanish = sum(1 for w in spanish_words if f" {w} " in f" {lower} ")
         c_german = sum(1 for w in german_words if f" {w} " in f" {lower} ")
 
@@ -302,20 +305,24 @@ class IngestionService:
         else:
             return {"lang": "en", "name": "English", "confidence": 0.98}
 
+    @classmethod
+    def translate_to_english_free(cls, text: str, source_lang: str) -> str:
+        translated, _ = cls.translate_to_english_with_provenance(text, source_lang)
+        return translated
+
     @staticmethod
-    def translate_to_english_free(text: str, source_lang: str) -> str:
+    def translate_to_english_with_provenance(text: str, source_lang: str) -> Tuple[str, str]:
         """
-        Translates foreign text to English using free public translation endpoints (MyMemory / LibreTranslate)
-        with an intelligent domain-lexicon fallback if offline or rate-limited.
+        Translates foreign text to English using MyMemory when reachable, falling back
+        transparently to a labeled domain-lexicon gloss when offline or rate-limited.
         """
         if source_lang == "en":
-            return text
+            return text, "native_english"
 
-        import urllib.request
-        import urllib.parse
         import json
+        import urllib.parse
+        import urllib.request
 
-        # Truncate text for translation API payload
         sample_text = text[:800].strip()
 
         try:
@@ -326,11 +333,10 @@ class IngestionService:
                 data = json.loads(resp.read().decode())
                 translated = data.get("responseData", {}).get("translatedText", "")
                 if translated and "MYMEMORY WARNING" not in translated.upper():
-                    return translated
+                    return translated, "mymemory_public_api"
         except Exception:
             pass
 
-        # Intelligent offline fallback glossary for cybersecurity entities across languages
         glossary = {
             "zh": {
                 "网络攻击": "cyber attack", "黑客": "hacker", "勒索软件": "ransomware", "漏洞": "vulnerability",
@@ -350,6 +356,9 @@ class IngestionService:
             "de": {
                 "cyberangriff": "cyber attack", "erpressungstrojaner": "ransomware", "sicherheitslücke": "vulnerability",
                 "spionage": "espionage", "kritische infrastruktur": "critical infrastructure"
+            },
+            "hi": {
+                "साइबर हमला": "cyber attack", "हैक": "hack", "डेटा": "data", "सुरक्षा": "security"
             }
         }
 
@@ -358,7 +367,7 @@ class IngestionService:
         for foreign_term, en_term in lang_dict.items():
             trans_text = trans_text.replace(foreign_term, f" [{en_term}] ")
 
-        return f"[Translated from {source_lang.upper()}]: {trans_text}"
+        return f"[Glossary-assisted from {source_lang.upper()}]: {trans_text}", "offline_lexicon_fallback"
 
     @classmethod
     async def fetch_rss_feed(cls, feed_url: Optional[str] = None, max_items: int = 10) -> List[Dict[str, Any]]:

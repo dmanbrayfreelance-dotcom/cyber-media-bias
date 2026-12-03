@@ -1,14 +1,16 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-import logging
 
 from backend.app.config import settings
 from backend.app.db.mongo import db_manager
-from backend.app.services.ml_classifier import ml_service
-from backend.app.routes.analyze import router as analyze_router
 from backend.app.routes.analytics import router as analytics_router
+from backend.app.routes.analyze import router as analyze_router
 from backend.app.routes.recommendations import router as recommendations_router
+from backend.app.services.ml_classifier import ml_service
+from backend.app.services.scoring_service import scoring_service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("cyberbiaslens")
@@ -19,9 +21,11 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing CyberBiasLens Computational Engine...")
     articles = db_manager.get_all_articles()
     if articles:
-        logger.info(f"Pre-training baseline and multinomial ML classifiers on {len(articles)} articles...")
-        ml_service.train_and_benchmark(articles)
-        logger.info("ML Classifiers pre-trained successfully.")
+        logger.info(f"Loading or training baseline and multinomial ML classifiers on {len(articles)} articles...")
+        ml_service.load_or_train(articles)
+        ml_service.load_or_train_industry(articles)
+        scoring_service.load_or_train_significance(articles)
+        logger.info("ML Classifiers and significance regression ready.")
     yield
     # Shutdown
     logger.info("Shutting down CyberBiasLens services.")
@@ -50,7 +54,7 @@ app.include_router(recommendations_router, prefix="/api")
 @app.get("/api/health")
 async def health_check():
     articles = db_manager.get_all_articles()
-    quarters = sorted({a.get("quarter") for a in articles if a.get("quarter") and a.get("quarter") != "Unknown"})
+    quarters = sorted({str(q) for a in articles if (q := a.get("quarter")) and q != "Unknown"})
     sources = {a.get("source_domain") for a in articles if a.get("source_domain")}
     provenance = next((a.get("data_provenance") for a in articles if a.get("data_provenance")), "Local JSON corpus")
     return {

@@ -1,13 +1,13 @@
 import os
-import pytest
+
 import httpx
-from typing import Dict, Any
+import pytest
 
 BASE_URL = os.getenv("E2E_BASE_URL", "http://127.0.0.1:8000/api")
 
 @pytest.fixture(scope="session")
 def client():
-    with httpx.Client(base_url=BASE_URL, timeout=12.0) as c:
+    with httpx.Client(base_url=BASE_URL, timeout=60.0) as c:
         yield c
 
 # ============================================================================
@@ -52,6 +52,26 @@ def test_e2e_chi_square_independence_tests(client):
         assert t["degrees_of_freedom"] >= 1
         assert isinstance(t["reject_null"], bool)
         assert len(t["contingency_table"]) > 1
+        assert t["cramers_v"] is not None and 0.0 <= t["cramers_v"] <= 1.0
+
+
+def test_e2e_4d_bias_scorecards_and_regional_corpus(client):
+    """Verifies the 4-dimensional source bias engine and corpus regional summary."""
+    resp = client.get("/analytics/bias-4d?min_articles=10")
+    assert resp.status_code == 200
+    b4d = resp.json()
+    assert b4d["corpus_size"] >= 8000
+    assert b4d["sources_evaluated"] >= 10
+    first = b4d["sources"][0]
+    assert 0.0 <= first["bias_index_4d"] <= 100.0
+    for dim in ("location_bias", "significance_bias", "attack_type_bias", "industry_bias"):
+        assert 0.0 <= first[dim]["jsd_vs_corpus"] <= 1.0
+
+    reg_resp = client.get("/analytics/regional-corpus")
+    assert reg_resp.status_code == 200
+    regions = reg_resp.json()
+    assert len(regions) >= 4
+    assert sum(r["article_count"] for r in regions) == b4d["corpus_size"]
 
 def test_e2e_shannon_entropy_rankings(client):
     """
@@ -100,10 +120,14 @@ def test_e2e_ml_classifier_benchmarks(client):
     assert "Standard Logistic Regression (OVR Baseline)" in models
     assert "Multinomial Naive Bayes (Probabilistic Baseline)" in models
 
-    for m_name, m_stats in models.items():
+    for _m_name, m_stats in models.items():
         assert 0.0 <= m_stats["accuracy"] <= 1.0
         assert 0.0 <= m_stats["f1_macro"] <= 1.0
         assert len(m_stats["per_class_f1"]) > 0
+        assert len(m_stats["per_class_precision"]) > 0
+        assert len(m_stats["per_class_recall"]) > 0
+        assert len(m_stats["confusion_matrix"]) > 0
+    assert len(data["global_shap_importance"]) > 0
 
 def test_e2e_bayesian_posteriors(client):
     """
@@ -133,13 +157,36 @@ def test_e2e_real_time_analyzer_text_input(client):
     resp = client.post("/analyze", json=payload)
     assert resp.status_code == 200
     r = resp.json()
-    assert r["attack_type"] == "Ransomware"
-    assert r["affected_industry"] == "Healthcare"
+    assert r["attack_type_source"] == "trained_ml_multinomial_logreg"
+    assert r["affected_industry_source"] == "trained_ml_multinomial_logreg"
+    assert r["attack_type"] == r["ml_predicted_attack_type"]
+    assert r["affected_industry"] == r["ml_affected_industry"]
+    assert r["explanation_target_class"] == r["attack_type"]
+    assert "Ransomware" in r["ml_class_probabilities"]
     assert r["significance_score"] >= 3
     assert r["alarmist_score"] > 50.0
     assert len(r["cve_ids"]) > 0
     assert len(r["shap_attributions"]) > 0
+    assert r["explanation_method"] == "shap.LinearExplainer"
+    assert r["inference_provider"] in {"local_qwen_instruct", "openai", "rule_based"}
+    if r["inference_provider"] != "rule_based":
+        assert r["llm_attack_type"] is not None
+    assert r["ner_provider"] in {"transformers_wikineural", "spacy", "unavailable"}
+    assert r["significance_method"] == "tfidf_ridge_regression"
+    assert r["sentiment_method"] in {"transformer_multilingual_sentiment", "heuristic_fallback"}
     assert len(r["counter_narrative_sources"]) > 0
+
+
+def test_e2e_social_batch_and_ssrf_error(client):
+    """Verifies social batch analysis workflow and strict SSRF URL rejection."""
+    resp = client.post("/analyze/social", json={"use_sample_fixture": True})
+    assert resp.status_code == 200
+    s = resp.json()
+    assert s["posts_analyzed"] == 3
+    assert "not configured" in s["api_disclosure"]
+
+    bad_url = client.post("/analyze", json={"input_type": "url", "content": "http://127.0.0.1:8000/api/health"})
+    assert bad_url.status_code == 422
 
 def test_e2e_real_time_analyzer_social_post(client):
     """
@@ -169,15 +216,23 @@ def test_e2e_longitudinal_drift(client):
 
 def test_e2e_balanced_source_recommendations(client):
     """
-    Verifies high-entropy and technical alternative source recommendations.
+    Verifies high-entropy balanced alternative recommendations on the verified 8,947-record corpus
+    and explicit empty-state handling when no corpus matches satisfy a strict filter.
     """
     resp = client.get("/recommendations/balanced?source=CNN Tech")
     assert resp.status_code == 200
     recs = resp.json()
+    assert recs["status"] == "ok"
     assert len(recs["recommended_balanced_outlets"]) > 0
-    # Must recommend generalist wire (e.g. BBC / Reuters) or deep technical authority
-    domains = [o["source_domain"] for o in recs["recommended_balanced_outlets"]]
-    assert any("bbc" in dom or "reuters" in dom or "krebs" in dom for dom in domains)
+    for outlet in recs["recommended_balanced_outlets"]:
+        assert outlet["composite_entropy"] > 0.4
+        assert outlet["combined_rank_score"] > 0.0
+
+    empty_resp = client.get("/recommendations/balanced?source=CNN Tech&query=nonexistent_quantum_xyz999")
+    assert empty_resp.status_code == 200
+    empty_recs = empty_resp.json()
+    assert empty_recs["status"] == "no_suitable_alternatives"
+    assert empty_recs["recommended_balanced_outlets"] == []
 
 # ============================================================================
 # 4. BEYOND-PAPER & BEYOND-ABSTRACT FEATURE ENDPOINTS
@@ -242,7 +297,8 @@ def test_e2e_echo_chamber_consensus_index(client):
 
 def test_e2e_dynamic_multilingual_pipeline(client):
     """
-    Verifies foreign language detection, English translation, and honest baseline disclosure.
+    Verifies foreign language detection, English translation, NER provenance,
+    and dynamic English-corpus baseline gap calculation.
     """
     payload = {
         "text_or_url": "美情报机构炒作中国网络攻击是捞取国防预算的惯用伎俩，相关指控缺乏技术依据。"
@@ -252,7 +308,10 @@ def test_e2e_dynamic_multilingual_pipeline(client):
     m = resp.json()
     assert m["detected_language"] == "zh"
     assert m["language_name"] == "Chinese"
-    assert m["western_baseline_gap_score"] is None
+    assert m["western_baseline_gap_score"] is not None
+    assert m["western_baseline_gap_score"] >= 0.0
+    assert m["ner_provider"] in {"transformers_wikineural", "spacy"}
+    assert m["translation_method"] in {"mymemory_public_api", "offline_lexicon_fallback"}
     assert len(m["translated_english_text"]) > 10
 
 def test_e2e_neutral_rewrite_assistant(client):

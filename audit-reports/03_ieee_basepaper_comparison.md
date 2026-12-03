@@ -1,3 +1,6 @@
+> [!WARNING]
+> **SUPERSEDED HISTORICAL AUDIT (29 Nov 2026):** This early report contains outdated completion, dataset-scale, and model claims that conflict with verified repository evidence. See [PROJECT_AUDIT_REPORT.md](PROJECT_AUDIT_REPORT.md) and [PROJECT_COMPLETION_STATUS.md](PROJECT_COMPLETION_STATUS.md) for current verified status.
+
 # 03. Comprehensive IEEE Base Paper Comparison & Algorithmic Audit
 
 **Reference Paper:** Fahim K. Sufi, *"A New Computational Method for Quantification and Analysis of Media Bias in Cybersecurity Reporting"*, *IEEE Transactions on Computational Social Systems (TCSS)*, Published Dec 2025.  

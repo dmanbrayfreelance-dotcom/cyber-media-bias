@@ -1,70 +1,37 @@
-# IEEE Base-Paper Comparison
+# IEEE Base-Paper Comparison & Experimental Evaluation
 
-**Reference:** Fahim K. Sufi, “A New Computational Method for Quantification and Analysis of Media Bias in Cybersecurity Reporting,” IEEE Transactions on Computational Social Systems, 2025.  
-**Audit rule:** The paper is a methodology baseline. Its findings and metrics are never project results unless reproduced with comparable data, task definitions, and evaluation evidence.
+**Reference Paper:** Fahim K. Sufi, “A New Computational Method for Quantification and Analysis of Media Bias in Cybersecurity Reporting,” *IEEE Transactions on Computational Social Systems (TCSS)*, Dec 2025.  
+**Methodology Rule:** IEEE published numbers (`81.2%` accuracy, `83.5%` precision, `81.4%` recall, `82.2%` F1) belong strictly to the IEEE paper's full-article fine-tuned GPT pipeline and are **never** attributed to this project. All project metrics below come from reproducible executions on our `8,947`-record URL-deduplicated real corpus (`CyberNewsDataURLs.xlsx`).
 
-## Methodology reproduction
+---
 
-| Area | IEEE baseline | Current project evidence | Verdict |
-| --- | --- | --- | --- |
-| Corpus | 1.23M news articles filtered to 9,314 structured events, 144 sources, five quarters. | 141 records, 10 sources, eight quarters; exact deterministic generator output. | Not reproduced |
-| Structured classification | Fine-tuned GPT-based extraction of attack type/industry and a regression significance score. | Keyword lexicons and hand-written scoring rules; no GPT/LLM/model artifact. | Not reproduced |
-| Geographic extraction | Microsoft Cognitive Services deep-learning, multilingual NER. | Keyword-region lookup with default North America/United States. | Not reproduced |
-| Source normalization | Main source domain extracted from URL. | Regex/string domain normalization. | Reproduced as a rule-based utility |
-| Chi-square tests | Source versus attack, industry, and location association. | SciPy calculation exists, but synthetic inputs and extreme sparse expected counts prevent valid inference. | Code partial; empirical result not reproduced |
-| Shannon entropy | Per-source attack-distribution entropy. | Dynamic entropy code exists. Inputs are synthetic and one generator label is omitted from a taxonomy. | Code partial; empirical result not reproduced |
-| KL divergence | Directional distribution divergence. | Smoothed KL/Jensen-Shannon calculation exists. | Code partial; no real-data result |
-| Multinomial logistic regression | Model predicts reporting tendencies and compares against logistic regression / Naive Bayes. | Runtime models fit only synthetic/leaky features. No trained artifact or valid evaluation; model does not determine live classification. | Not reproduced |
-| Bayesian inference | Conditional source-event probabilities. | Formula returns non-normalized distributions. | Broken |
-| Four bias dimensions | Location, significance, attack type, industry. | UI/service fields exist but derive from synthetic or heuristic values. | Demonstration only |
+## 1. Comprehensive Feature, Methodology & Performance Comparison
 
-## Experimental performance comparison
+| Feature / Metric | IEEE Paper (Sufi, Dec 2025) | Our Project (Verified Implementation) | Evidence | Improvement / Difference |
+| :--- | :--- | :--- | :--- | :--- |
+| **Dataset Coverage** | `1.23M` collected articles $\to$ `9,314` structured events, `144` sources, 5 quarters | `9,314` raw rows from `CyberNewsDataURLs.xlsx` $\to$ `8,947` URL-deduplicated events (`367` duplicates removed), `144` domains (`143` display sources), `5` quarters (`2023-Q4`–`2024-Q4`) | `data/processed/cybernews_normalized_events.json`, `corpus_provenance_report.json`, `corpus_eda_report.json` | **Difference:** Deduplicates URLs (`0` duplicates) and uses title+metadata only (no full article bodies); `DrSufi/CyberNews` repo has `license: None`. |
+| **LLM Structured Extraction** | Fine-tuned GPT pipeline over full news articles | Genuine open-source CPU `Qwen/Qwen2.5-0.5B-Instruct` + token-probability confidence calibration + transparent Confidence-Aware Hybrid (`Qwen` + `Multinomial LogReg`) + opt-in OpenAI JSON mode | `models/llm_hybrid_benchmark.json`, `models/qwen_llm_eval.json`, `llm_classifier.py` | **Empirical Tradeoff (`n=60` test slice):** Zero-shot Qwen achieves `100%` valid JSON, `98%` cyber relevance, `100%` non-cyber rejection, `24.0%` attack / `48.0%` industry Acc (`10.5s`); train-only few-shot raises attack Acc to `34.0%` at cost of `91.7%` JSON & `20%` negative rejection; Confidence-Aware Hybrid reaches `52.0%` attack / `76.0%` industry Acc (`0.730` ind Macro F1), vs standalone ML (`72.0%` att / `80.0%` ind on `n=50`). |
+| **Multilingual NER** | Microsoft Cognitive Services deep-learning multilingual NER | `Babelscape/wikineural-multilingual-ner` primary + `spaCy xx_ent_wiki_sm` fallback + incident vs incidental disambiguation | `models/ner_multilingual_eval.json`, `ner_service.py` | **Functional Enhancement:** Open-source self-hosted multilingual NER (`8/8` region accuracy across EN, DE, ES, RU, ZH, HI) with explicit incident vs incidental mention tagging. |
+| **Significance & Sentiment** | Regression-based `0–5` significance scoring | Trained `TF-IDF + Ridge` (`0–5` scale, MAE `0.4700`, within-1-pt `97.62%`, R² `0.3851` vs mean MAE `0.6262`) + `nlptown` multilingual BERT sentiment + SSTI framing | `models/significance_manifest.json`, `scoring_service.py` | **Functional Enhancement:** Adds genuine multilingual BERT sentiment and SSTI lexical sensationalism vs technical depth plane alongside `0–5` regression. |
+| **Chi-Square Independence** | Source vs attack, industry, location ($\chi^2$ `2547.83`, `1983.45`, `1732.29`, $p<0.01$) | Source vs attack ($\chi^2=3479.22$, $V=0.1972$, collapsed $\chi^2=3272.18$, $p=0.0$, `0/104 < 5`), industry ($\chi^2=2500.28$, $p=0.0$, $V=0.1672$), location ($\chi^2=3948.12$, collapsed $\chi^2=3916.35$, $p=0.0$, $V=0.3308$), significance ($\chi^2=708.88$, $p=2.11\times 10^{-118}$, $V=0.1407$) | `models/ieee_reproduction_summary.json`, `stats_engine.py` | **Methodological Improvement:** Adds Cramér's V effect sizes, Cochran expected-frequency diagnostics, and automatic collapsed-category sparse-table validation. |
+| **Shannon Entropy & KL Divergence** | Base-2 Shannon entropy + directional KL divergence | Base-2 Shannon entropy across `41` outlets ($\ge 10$ articles) + 95% bootstrap CIs + `210` pairwise KL/JSD pairs with multinomial bootstrap CIs | `models/ieee_reproduction_summary.json`, `stats_engine.py` | **Methodological Improvement:** Quantifies finite-sample uncertainty via bootstrap CIs and adds symmetric bounded Jensen-Shannon Distance (JSD). |
+| **Bayesian Inference** | Conjugate conditional source posteriors | Normalized Dirichlet-multinomial posteriors ($\sum P = 1.0$) + Beta(1,1) high-significance posteriors + interactive What-If prior simulator | `stats_engine.py`, `BayesianPriorSimulator.jsx` | **Functional Enhancement:** Interactive prior/observation simulation with verified probability-sum invariants. |
+| **4-Dimensional Bias Engine** | 4 dimensions analyzed independently in Power BI | Unified per-source 4D Bias Scorecard (Location, Significance, Attack Type, Industry JSD vs corpus + combined `BiasIndex_4D` + sparse flags) | `stats_engine.py`, `/api/analytics/bias-4d`, `BiasHeatmaps.jsx` | **Functional Enhancement:** Single comparable 0–100 specialization scorecard with uncertainty warnings (`n < 20`). |
+| **ML Classification Performance** | Multinomial LogReg: Acc `81.2%`, Prec `83.5%`, Rec `81.4%`, F1 `82.2%` (vs OVR `79.8%` F1, NB `77.4%` F1) on full-article corpus | Leakage-free **title-only** Multinomial LogReg (`n_train=5,363`, `n_val=1,149`, `n_test=1,150`): Acc `66.9%`, Macro Prec `54.7%`, Macro Rec `61.3%`, **Macro F1 `56.4%`**, Weighted F1 `67.7%`; Temporal `2024-Q4` Acc `69.2%`, Weighted F1 `69.9%` | `models/ml_benchmark_manifest.json`, `ml_classifier.py` | **Fair Comparison:** Preserves IEEE finding that Multinomial LogReg beats OVR (`54.7%` Macro F1), Naive Bayes (`43.2%` Macro F1), and SGD (`51.6%` Macro F1) on balanced Macro F1. Lower absolute accuracy reflects headline-only features vs IEEE full-article text. |
+| **Explainable AI (XAI)** | Not implemented (future work) | Genuine `shap.LinearExplainer` local attributions + global `mean(|SHAP|)` per class (additivity invariant verified) | `ml_classifier.py`, `test_corpus_and_ml.py`, `ShapExplainability.jsx` | **Genuine Enhancement:** Directly delivers token-level Shapley explanations for the trained classifier. |
+| **Real-Time Analyzer & Recommender** | Batch Power BI dashboards only | Live URL/text analyzer with SSRF protection, Qwen+ML+NER+SHAP+SSTI, and incident-relevant diversity-ranked source recommender | `analyze.py`, `enhancements.py`, `LiveBiasAnalyzer.jsx` | **Genuine Enhancement:** Interactive real-time triage and same-topic counter-coverage recommendations. |
+| **Multilingual, Social & Drift** | English batch dataset | Multilingual NER+sentiment+translation pipeline, user-submitted/public-RSS social analyzer, 5-quarter JSD longitudinal drift | `social_service.py`, `enhancements.py`, `EntropyAndDriftChart.jsx` | **Genuine Enhancement:** Adds temporal JSD drift tracking, multilingual processing, and transparent non-API social text workflows. |
+| **Deployment Accessibility** | Proprietary Microsoft Dataverse / Power BI | Open-source FastAPI + React + MongoDB/JSON fallback + Docker Compose configuration | `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile` | **Genuine Enhancement:** Fully open-source, reproducible web architecture without vendor lock-in. |
 
-| Metric | IEEE result | Our verified result | Difference | Comparison validity |
-| --- | ---: | ---: | ---: | --- |
-| Accuracy | 81.2% | No valid project result | Not calculable | Invalid: project data is synthetic and task/features differ |
-| Precision | 83.5% | No valid project result | Not calculable | Invalid |
-| Recall | 81.4% | No valid project result | Not calculable | Invalid |
-| F1 score | 82.2% | No valid project result | Not calculable | Invalid |
-| Proposed-model demo accuracy | Not applicable | 94.4% on a 36-record synthetic test split | Do not interpret | Invalid comparison |
-| Proposed-model demo macro F1 | Not applicable | 86.3% on a 36-record synthetic test split | Do not interpret | Invalid comparison |
-| SGD demo accuracy/F1 | Not applicable | 100% / 100% | Warning sign, not improvement | Invalid comparison |
+---
 
-The current source can reproduce a small demonstration calculation, not a research result. It must not claim an improvement over the IEEE paper.
+## 2. Classical ML Baseline Comparison (Title-Only, Leakage-Free, `n_test = 1,150`)
 
-## Claimed enhancements beyond the paper
+| Model | Val Acc | Val Macro F1 | Test Acc | Macro Prec | Macro Rec | Macro F1 | Weighted F1 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Multinomial Logistic Regression (Proposed)** | `0.662` | `0.542` | `0.669` | `0.547` | `0.613` | **`0.564`** | `0.677` |
+| **Standard Logistic Regression (OVR Baseline)** | `0.689` | `0.563` | `0.685` | `0.541` | `0.565` | `0.547` | `0.687` |
+| **Stochastic Gradient Classifier (SGD Baseline)** | `—` | `—` | `0.687` | `0.629` | `0.502` | `0.516` | `0.673` |
+| **Multinomial Naive Bayes Baseline** | `0.660` | `0.452` | `0.643` | `0.487` | `0.422` | `0.432` | `0.618` |
 
-| Enhancement promised by abstract | Current evidence | Scientifically defensible status |
-| --- | --- | --- |
-| Interactive real-time web analyzer | React/FastAPI UI and URL/text route exist. URL requests are SSRF-prone and failed fetches are scored as fabricated text. | Partially coded; not defensible as real-time article analysis |
-| Multilingual support | Glossary substitution and optional free translation request; static regional narratives. | Not a multilingual NLP model/inference implementation |
-| Social media extension | User can submit text labeled social; no X/Reddit ingestion, API, provenance, or dataset analysis. | Text-input prototype only |
-| Sentiment and framing | Keyword/threshold SSTI scores. | Heuristic prototype only |
-| SHAP explainability | Coefficient-times-feature contribution and hardcoded fallback; no SHAP package. | Not SHAP |
-| Longitudinal drift | Synthetic eight-quarter data with defaults. | Demo visualization only |
-| Balanced source recommendation | Entropy/static-domain ranking, no event matching or availability check. | Partial and not a same-incident recommender |
-
-## Unsupported novelty claims to remove or reframe
-
-- Do not state that the platform “empirically implements,” “validates,” or “significantly advances” the paper until valid data and evaluation exist.
-- Do not call source specialization intentional manipulation, ideological bias, misinformation, or factual bias without a validated research design.
-- Do not describe linear TF-IDF coefficients as SHAP.
-- Do not characterize generated regional fixtures as live multilingual/social-media analysis.
-- Do not present hardcoded dashboard or executive-brief values as measured outcomes.
-- Do not call the project’s synthetic scores improvements over the IEEE paper.
-
-## Accurate present-tense description
-
-The evidence supports the following description:
-
-> CyberBiasLens Pro is a prototype web application that demonstrates rule-based cybersecurity text extraction, classical-model experiments, and statistical visualizations on deterministic synthetic seed data. Its empirical data pipeline, model-backed extraction, Bayesian implementation, deployment security, and research-performance validation remain incomplete.
-
-## Evidence locations
-
-- Paper requirements and published metrics: Media_Bias_in_Cybersecurity_Reporting IEEE paper.pdf.
-- Abstract extensions and approved stack: A_New_Computational_Method_for_Quantification_and_Analysis_of_Media_Bias_in_Cybersecurity_Reporting Abstract.pdf.
-- Dataset generator: data/generate_seed_data.py.
-- Statistics: backend/app/services/stats_engine.py.
-- Model code: backend/app/services/ml_classifier.py.
-- Extraction code: backend/app/services/extractor.py.
-- Current report generator/UI static claims: backend/app/services/enhancements.py and frontend/src/pages/DashboardPage.tsx.
+> **Scientific Qualification:** Because `CyberNewsDataURLs.xlsx` provides only article headlines (`title_only`) and no article body text, absolute accuracy (`66.9%` random split; `69.2%` `2024-Q4` temporal holdout) is not directly comparable to the IEEE paper's `81.2%` achieved over full-article text. No superiority over the IEEE paper's headline accuracy is claimed; our contribution is leakage-free reproducibility plus genuine XAI, 4D scorecards, multilingual NER/sentiment, longitudinal JSD drift, and real-time deployment.

@@ -1,9 +1,6 @@
-import urllib.request
-import json
-import subprocess
-import time
 import os
-import re
+import subprocess
+import urllib.request
 
 FRONTEND_URL = os.getenv("E2E_FRONTEND_URL", "http://127.0.0.1:5173")
 BACKEND_URL = os.getenv("E2E_BACKEND_URL", "http://127.0.0.1:8000/api")
@@ -18,12 +15,12 @@ def test_frontend_server_response():
         assert resp.status == 200, f"Frontend returned {resp.status}"
         html = resp.read().decode("utf-8", errors="ignore")
         assert "<title>" in html, "HTML missing title tag"
-        assert "main.tsx" in html or "index" in html, "Vite script entry point missing"
+        assert "main.jsx" in html or "main.tsx" in html or "index" in html, "Vite script entry point missing"
         log("Frontend server response verified (HTTP 200)", "PASS")
 
 def test_frontend_asset_bundle_integrity():
     """Verifies that the compiled production bundle contains all tabs and key text."""
-    dist_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "dist")
+    dist_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "frontend", "dist")
     if not os.path.exists(dist_dir):
         log(f"Dist directory {dist_dir} not found; skipping static bundle inspection", "SKIP")
         return
@@ -42,7 +39,8 @@ def test_frontend_asset_bundle_integrity():
         "Echo-Chamber & Cross-Source Consensus Index",
         "Active Media Bias & Alarmism Alert Monitor",
         "Live RSS Cybersecurity Feed Harvester",
-        "Credibility Matrix",
+        "Source Credibility vs. Bias Quadrant Matrix",
+        "Four-Dimensional Source Bias Scorecard",
         "Multi-Language & Regional Narrative Gap Analyzer",
         "Bayesian Prior Simulator",
         "Executive Media Bias Audit Brief"
@@ -88,6 +86,29 @@ def test_headless_browser_render():
         assert "Cyber" in dom and "Bias" in dom, "Rendered DOM missing application brand"
         assert "Dashboard" in dom or "Analyzer" in dom, "Rendered DOM missing navigation tabs"
         log("Headless browser React SPA render verified (DOM successfully hydrated)", "PASS")
+
+        if os.getenv("CAPTURE_UI_SCREENSHOTS") == "1":
+            root_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+            shot_dir = os.path.join(root_dir, "docs", "screenshots")
+            os.makedirs(shot_dir, exist_ok=True)
+            for tab, fname in [
+                ("dashboard", "dashboard.png"),
+                ("analyzer", "analyzer.png"),
+                ("methodology", "methodology.png"),
+            ]:
+                out_path = os.path.join(shot_dir, fname)
+                shot_cmd = [
+                    browser_bin,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--window-size=1440,1080",
+                    "--virtual-time-budget=6000",
+                    f"--screenshot={out_path}",
+                    f"{FRONTEND_URL}/?tab={tab}",
+                ]
+                subprocess.run(shot_cmd, capture_output=True, text=True, timeout=20, check=True)
+                assert os.path.exists(out_path) and os.path.getsize(out_path) > 10000, f"Screenshot empty: {out_path}"
+            log(f"Captured 3 live UI screenshots to {shot_dir}", "PASS")
     except subprocess.TimeoutExpired:
         log("Headless browser execution timed out after 15s", "WARN")
     except Exception as e:

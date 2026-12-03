@@ -1,9 +1,12 @@
-from collections import Counter
 import math
+from collections import Counter
+from typing import Any, Dict, List, Optional, Tuple, cast
+
 import numpy as np
-from typing import List, Dict, Any, Tuple
 from scipy.stats import chi2_contingency
+
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
+
 
 class StatsEngine:
     @staticmethod
@@ -74,7 +77,17 @@ class StatsEngine:
                 nested_table[s][c] += 1
 
         try:
-            chi2, p, dof, expected = chi2_contingency(table_matrix)
+            chi2_raw = cast(Tuple[Any, Any, Any, Any], chi2_contingency(table_matrix))
+            chi2 = float(chi2_raw[0])
+            p = float(chi2_raw[1])
+            dof = int(chi2_raw[2])
+            expected = np.asarray(chi2_raw[3], dtype=float)
+            n_total = int(np.sum(table_matrix))
+            min_dim = max(1, min(len(sources) - 1, len(categories) - 1))
+            cramers_v = round(math.sqrt(chi2 / max(1, n_total * min_dim)), 4)
+            effect_size_label = (
+                "Large" if cramers_v >= 0.30 else ("Medium" if cramers_v >= 0.15 else ("Small" if cramers_v >= 0.05 else "Negligible"))
+            )
             expected_cells_total = int(expected.size)
             expected_cells_below_five = int(np.sum(expected < 5))
             expected_cells_below_one = int(np.sum(expected < 1))
@@ -83,31 +96,64 @@ class StatsEngine:
                 and (expected_cells_total - expected_cells_below_five) / expected_cells_total >= 0.80
             )
 
+            # If sparse cells violate Cochran's rule, evaluate a collapsed-category table
+            # merging rare columns (<5% global share) into 'Other' as a sparse-table diagnostic.
+            collapsed_diagnostics = None
+            if not assumptions_met and len(categories) > 2:
+                col_totals = table_matrix.sum(axis=0)
+                keep_cols = [j for j, c_tot in enumerate(col_totals) if c_tot / max(1, n_total) >= 0.05]
+                drop_cols = [j for j in range(len(categories)) if j not in keep_cols]
+                if len(keep_cols) >= 2 and drop_cols:
+                    collapsed_cols = [table_matrix[:, j] for j in keep_cols]
+                    other_col = table_matrix[:, drop_cols].sum(axis=1)
+                    collapsed_matrix = np.column_stack(collapsed_cols + [other_col])
+                    c_raw = cast(Tuple[Any, Any, Any, Any], chi2_contingency(collapsed_matrix))
+                    c_chi2 = float(c_raw[0])
+                    c_p = float(c_raw[1])
+                    c_dof = int(c_raw[2])
+                    c_exp = np.asarray(c_raw[3], dtype=float)
+                    c_tot = int(c_exp.size)
+                    c_below5 = int(np.sum(c_exp < 5))
+                    c_below1 = int(np.sum(c_exp < 1))
+                    c_ok = c_below1 == 0 and (c_tot - c_below5) / c_tot >= 0.80
+                    c_v = round(math.sqrt(c_chi2 / max(1, n_total * max(1, min(len(sources) - 1, collapsed_matrix.shape[1] - 1)))), 4)
+                    collapsed_diagnostics = {
+                        "chi2_statistic": round(c_chi2, 3),
+                        "p_value": c_p,
+                        "degrees_of_freedom": c_dof,
+                        "cramers_v": c_v,
+                        "expected_cells_below_five": c_below5,
+                        "expected_cells_total": c_tot,
+                        "assumptions_met": c_ok,
+                    }
+
             if not assumptions_met:
                 reject_null = False
                 interp = (
-                    "Chi-square approximation is unreliable because expected-frequency "
-                    "assumptions are not met. Treat this result as exploratory and "
-                    "aggregate sparse categories or use a suitable alternative."
+                    f"Chi-square approximation is unreliable on the full table (Cramér's V={cramers_v:.3f}); "
+                    "expected-frequency assumptions are not met. Treat as exploratory or review collapsed-category diagnostics."
                 )
             elif p < 0.05:
                 reject_null = True
                 interp = (
-                    f"Statistically significant association detected (p={p:.4e} < 0.05). "
+                    f"Statistically significant association detected (p={p:.4e} < 0.05, Cramér's V={cramers_v:.3f} [{effect_size_label}]). "
                     f"The distribution of {feature_key.replace('_', ' ')} is associated with reporting source."
                 )
             else:
                 reject_null = False
                 interp = (
-                    f"Fail to reject null hypothesis (p={p:.4f} >= 0.05). "
+                    f"Fail to reject null hypothesis (p={p:.4f} >= 0.05, Cramér's V={cramers_v:.3f}). "
                     f"No statistically significant association was found for {feature_key.replace('_', ' ')} across sources."
                 )
 
             return {
                 "feature": feature_key,
-                "chi2_statistic": round(float(chi2), 3),
-                "p_value": float(p),
-                "degrees_of_freedom": int(dof),
+                "chi2_statistic": round(chi2, 3),
+                "p_value": p,
+                "degrees_of_freedom": dof,
+                "sample_size": n_total,
+                "cramers_v": cramers_v,
+                "effect_size_label": effect_size_label,
                 "contingency_table": nested_table,
                 "reject_null": reject_null,
                 "interpretation": interp,
@@ -115,6 +161,7 @@ class StatsEngine:
                 "expected_cells_below_five": expected_cells_below_five,
                 "expected_cells_total": expected_cells_total,
                 "assumptions_met": assumptions_met,
+                "collapsed_diagnostics": collapsed_diagnostics,
             }
         except Exception:
             return {
@@ -163,7 +210,7 @@ class StatsEngine:
         items = []
         for cat, count in counts_dict.items():
             items.extend([cat] * count)
-        
+
         n = len(items)
         if n < 4:
             _, val = cls.calculate_shannon_entropy(counts_dict)
@@ -326,11 +373,26 @@ class StatsEngine:
                     s_a = sources[i]
                     s_b = sources[j]
                     kl, jsd = cls.calculate_kl_divergence(source_counts[s_a], source_counts[s_b])
-                    # Bootstrap error estimate based on sample sizes
                     n_a = sum(source_counts[s_a].values())
                     n_b = sum(source_counts[s_b].values())
-                    margin = round(1.96 * math.sqrt((1.0 / max(1, n_a)) + (1.0 / max(1, n_b))), 3)
-                    ci_kl = [max(0.0, round(kl - margin * 0.2, 3)), round(kl + margin * 0.2, 3)]
+                    # Lightweight parametric multinomial bootstrap CI (40 draws) for KL divergence
+                    cats_all = sorted(set(source_counts[s_a].keys()) | set(source_counts[s_b].keys()))
+                    p_probs = np.array([source_counts[s_a].get(c, 0) / max(1, n_a) for c in cats_all], dtype=float)
+                    q_probs = np.array([source_counts[s_b].get(c, 0) / max(1, n_b) for c in cats_all], dtype=float)
+                    rng = np.random.RandomState(42)
+                    boot_kls = []
+                    for _ in range(40):
+                        pa = rng.multinomial(max(1, n_a), p_probs)
+                        qb = rng.multinomial(max(1, n_b), q_probs)
+                        bkl, _ = cls.calculate_kl_divergence(
+                            {c: float(pa[idx]) for idx, c in enumerate(cats_all)},
+                            {c: float(qb[idx]) for idx, c in enumerate(cats_all)},
+                        )
+                        boot_kls.append(bkl)
+                    ci_kl = [
+                        round(float(np.percentile(boot_kls, 2.5)), 3),
+                        round(float(np.percentile(boot_kls, 97.5)), 3),
+                    ]
 
                     pairs.append({
                         "source_a": s_a,
@@ -338,8 +400,9 @@ class StatsEngine:
                         "kl_divergence": kl,
                         "jensen_shannon_distance": jsd,
                         "confidence_interval": ci_kl,
+                        "sample_sizes": [n_a, n_b],
                         "dimension": dimension,
-                        "interpretation": f"D_KL({s_a} || {s_b}) = {kl:.3f}; Divergence is {'High' if kl > 1.0 else ('Moderate' if kl > 0.4 else 'Low')}"
+                        "interpretation": f"D_KL({s_a} || {s_b}) = {kl:.3f} (JSD={jsd:.3f}); Divergence is {'High' if kl > 1.0 else ('Moderate' if kl > 0.4 else 'Low')}"
                     })
 
         return pairs
@@ -348,8 +411,8 @@ class StatsEngine:
     def compute_bayesian_posteriors(
         articles: List[Dict[str, Any]],
         prior_mode: str = "empirical",
-        custom_priors: Dict[str, float] = None,
-        simulated_articles: List[Dict[str, Any]] = None
+        custom_priors: Optional[Dict[str, float]] = None,
+        simulated_articles: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """
         Dirichlet-Multinomial Conjugate Bayesian Inference:
@@ -364,9 +427,9 @@ class StatsEngine:
         # The posterior denominator must equal the sum of all numerator terms.
         alpha_concentration = 1.0
         extra_attacks = sorted({
-            a.get("attack_type")
+            str(att)
             for a in combined_articles
-            if a.get("attack_type") and a.get("attack_type") not in ATTACK_TYPES
+            if (att := a.get("attack_type")) and att not in ATTACK_TYPES
         })
         all_attacks = list(ATTACK_TYPES) + extra_attacks
 
@@ -390,8 +453,12 @@ class StatsEngine:
                 att = a.get("attack_type")
                 if att in counts:
                     counts[att] += 1
-            tot = sum(counts.values()) or 1
-            priors = {att: counts[att] / tot for att in all_attacks}
+            tot = sum(counts.values())
+            priors = (
+                {att: counts[att] / tot for att in all_attacks}
+                if tot > 0
+                else {att: 1.0 / len(all_attacks) for att in all_attacks}
+            )
         alpha = {att: alpha_concentration * priors[att] for att in all_attacks}
 
         # 2. Likelihood and Posteriors per source: P(Attack | Source)
@@ -448,4 +515,129 @@ class StatsEngine:
             "source_conditional_posteriors": posteriors,
             "high_significance_posteriors": sig_posteriors,
             "sample_size": len(combined_articles)
+        }
+
+    @classmethod
+    def calculate_4d_bias_scorecards(
+        cls,
+        articles: List[Dict[str, Any]],
+        min_articles: int = 5,
+    ) -> Dict[str, Any]:
+        """
+        Four-Dimensional Media Bias Engine (Location, Significance, Attack Type, Industry).
+
+        For each source and dimension d, compares source empirical distribution P_s(d)
+        against the corpus reference distribution P_ref(d) using symmetric Jensen-Shannon
+        Distance (JSD in [0, 1]) and Normalized Shannon Entropy H_norm in [0, 1].
+
+        Combined BiasIndex_4D(s) = 100 * mean(JSD_loc, JSD_sig, JSD_att, JSD_ind) in [0, 100].
+        Measures statistical concentration/deviation relative to corpus baseline, not malicious intent.
+        """
+        if not articles:
+            return {
+                "corpus_size": 0,
+                "reference_distributions": {},
+                "methodology_note": "No articles available.",
+                "sources": [],
+            }
+
+        dims = {
+            "location": lambda a: str(a.get("location") or "Unknown"),
+            "significance_score": lambda a: str(a.get("significance_score", 0)),
+            "attack_type": lambda a: str(a.get("attack_type") or "Unspecified"),
+            "affected_industry": lambda a: str(a.get("affected_industry") or "Other / Unspecified"),
+        }
+
+        ref_counts: Dict[str, Dict[str, int]] = {d: {} for d in dims}
+        source_groups: Dict[str, List[Dict[str, Any]]] = {}
+        sig_all = []
+
+        for a in articles:
+            src = str(a.get("source") or "Unknown")
+            source_groups.setdefault(src, []).append(a)
+            sig_all.append(float(a.get("significance_score", 0)))
+            for d, getter in dims.items():
+                val = getter(a)
+                ref_counts[d][val] = ref_counts[d].get(val, 0) + 1
+
+        corpus_mean_sig = round(float(np.mean(sig_all)), 3) if sig_all else 0.0
+        ref_distributions = {
+            d: {k: round(v / len(articles), 4) for k, v in sorted(cnts.items())}
+            for d, cnts in ref_counts.items()
+        }
+
+        scorecards = []
+        effective_min = min_articles if len(source_groups) > 15 else 1
+        for src, arts in source_groups.items():
+            n = len(arts)
+            if n < effective_min:
+                continue
+            domain = str(arts[0].get("source_domain") or "unknown.com")
+            src_sigs = [float(a.get("significance_score", 0)) for a in arts]
+            src_mean_sig = round(float(np.mean(src_sigs)), 3)
+            sig_se = round(float(np.std(src_sigs, ddof=1) / math.sqrt(n)), 3) if n > 1 else None
+            sig_delta = round(src_mean_sig - corpus_mean_sig, 3)
+
+            dim_results: Dict[str, Any] = {}
+            jsd_scores = []
+            for d, getter in dims.items():
+                all_keys = sorted(ref_counts[d].keys())
+                s_counts = {k: 0 for k in all_keys}
+                for a in arts:
+                    val = getter(a)
+                    s_counts[val] = s_counts.get(val, 0) + 1
+                _, norm_h = cls.calculate_shannon_entropy(s_counts)
+                kl, jsd = cls.calculate_kl_divergence(
+                    {k: float(v) for k, v in s_counts.items()},
+                    {k: float(ref_counts[d].get(k, 0)) for k in all_keys},
+                )
+                top_cat = max(s_counts, key=lambda k: s_counts[k])
+                top_share = round((s_counts[top_cat] / n) * 100.0, 1)
+                jsd_scores.append(jsd)
+                dim_results[d] = {
+                    "jsd_vs_corpus": jsd,
+                    "kl_vs_corpus": kl,
+                    "bias_score_0_100": round(jsd * 100.0, 1),
+                    "normalized_entropy": norm_h,
+                    "top_category": top_cat,
+                    "top_share_pct": top_share,
+                }
+
+            bias_index_4d = round(float(np.mean(jsd_scores)) * 100.0, 1)
+            sparse_flag = n < 20
+            uncertainty_note = (
+                f"Low sample size (n={n} < 20); interpret divergence estimates cautiously."
+                if sparse_flag
+                else f"Adequate sample coverage (n={n}); uncertainty margin low."
+            )
+
+            scorecards.append({
+                "source": src,
+                "source_domain": domain,
+                "article_count": n,
+                "sparse_source": sparse_flag,
+                "uncertainty_note": uncertainty_note,
+                "bias_index_4d": bias_index_4d,
+                "mean_significance": src_mean_sig,
+                "corpus_mean_significance": corpus_mean_sig,
+                "significance_delta": sig_delta,
+                "significance_se": sig_se,
+                "location_bias": dim_results["location"],
+                "significance_bias": dim_results["significance_score"],
+                "attack_type_bias": dim_results["attack_type"],
+                "industry_bias": dim_results["affected_industry"],
+            })
+
+        scorecards.sort(key=lambda x: x["article_count"], reverse=True)
+        return {
+            "corpus_size": len(articles),
+            "corpus_mean_significance": corpus_mean_sig,
+            "sources_evaluated": len(scorecards),
+            "reference_distributions": ref_distributions,
+            "methodology_note": (
+                "4D Bias Index = 100 * mean(JSD_location, JSD_significance, JSD_attack_type, JSD_industry) "
+                "comparing each source distribution to the corpus reference baseline. "
+                "Measures topical/geographic/severity specialization rather than causal intent."
+            ),
+            "sources": scorecards,
         }

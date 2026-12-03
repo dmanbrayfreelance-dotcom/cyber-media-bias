@@ -1,0 +1,12 @@
+project-includes = ["backend", "data"]
+project-excludes = [
+    "**/.model_cache/**",
+    "**/models/**",
+    "**/frontend/**",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+]
+search-path = ["."]
+python-version = "3.10"
+# Python3.14 also exists on this host as `python3`; pin Python 3.10 where project deps live.
+python-interpreter-path = "C:/Users/Administrator/AppData/Local/Programs/Python/Python310/python.exe"

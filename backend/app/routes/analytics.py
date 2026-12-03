@@ -1,18 +1,28 @@
-from fastapi import APIRouter
-from typing import List, Dict, Any
+from typing import List
 
-from backend.app.models.schemas import (
-    ChiSquareTestItem, ShannonEntropyItem, KLDivergenceItem,
-    BayesianInferenceResponse, BayesianSimulateRequest,
-    MLBenchmarkResponse, NarrativeBlindSpotItem, StoryClusterView,
-    LongitudinalDriftResponse, SourceCredibilityQuadrantItem, RegionalNarrativeGapIncident,
-    EchoChamberConsensusItem, BiasAlertRule, ActiveBiasAlert
-)
+from fastapi import APIRouter
+
 from backend.app.db.mongo import db_manager
-from backend.app.services.stats_engine import StatsEngine
-from backend.app.services.ml_classifier import ml_service
+from backend.app.models.schemas import (
+    ActiveBiasAlert,
+    BayesianInferenceResponse,
+    BayesianSimulateRequest,
+    ChiSquareTestItem,
+    EchoChamberConsensusItem,
+    FourDimensionalBiasResponse,
+    KLDivergenceItem,
+    LongitudinalDriftResponse,
+    MLBenchmarkResponse,
+    NarrativeBlindSpotItem,
+    RegionalNarrativeGapIncident,
+    ShannonEntropyItem,
+    SourceCredibilityQuadrantItem,
+    StoryClusterView,
+)
 from backend.app.services.enhancements import EnhancementsService
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
+from backend.app.services.ml_classifier import ml_service
+from backend.app.services.stats_engine import StatsEngine
 
 router = APIRouter(prefix="/analytics", tags=["Statistical & ML Analytics"])
 
@@ -41,6 +51,12 @@ async def get_bayesian_posteriors(prior_mode: str = "empirical"):
     articles = db_manager.get_all_articles()
     return StatsEngine.compute_bayesian_posteriors(articles, prior_mode=prior_mode)
 
+
+@router.get("/bias-4d", response_model=FourDimensionalBiasResponse)
+async def get_four_dimensional_bias(min_articles: int = 5):
+    articles = db_manager.get_all_articles()
+    return StatsEngine.calculate_4d_bias_scorecards(articles, min_articles=min_articles)
+
 @router.post("/bayesian/simulate", response_model=BayesianInferenceResponse)
 async def simulate_bayesian_update(req: BayesianSimulateRequest):
     articles = db_manager.get_all_articles()
@@ -55,7 +71,7 @@ async def simulate_bayesian_update(req: BayesianSimulateRequest):
 async def get_ml_benchmarks():
     articles = db_manager.get_all_articles()
     if not ml_service.is_trained:
-        ml_service.train_and_benchmark(articles)
+        ml_service.load_or_train(articles)
     return ml_service.benchmark_metrics
 
 @router.get("/blind-spots", response_model=List[NarrativeBlindSpotItem])
@@ -105,9 +121,18 @@ async def get_credibility_matrix():
 @router.get("/regional-gaps", response_model=List[RegionalNarrativeGapIncident])
 async def get_regional_narrative_gaps():
     """
-    NEW FEATURE 6: Multi-Language & Regional Narrative Gap Analyzer.
+    Illustrative Cross-Lingual Case-Study Vignettes (reference examples).
     """
     return EnhancementsService.get_regional_narrative_gaps()
+
+
+@router.get("/regional-corpus")
+async def get_corpus_regional_summary():
+    """
+    Real corpus-derived regional coverage breakdown across all active articles.
+    """
+    articles = db_manager.get_all_articles()
+    return EnhancementsService.compute_corpus_regional_summary(articles)
 
 @router.get("/heatmaps")
 async def get_heatmap_matrices():

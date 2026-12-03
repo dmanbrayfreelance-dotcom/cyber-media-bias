@@ -15,7 +15,14 @@ import { BiasAlertsAndHarvester } from './components/BiasAlertsAndHarvester';
 import { api } from './services/api';
 import { Shield } from 'lucide-react';
 export const App = () => {
-    const [activeTab, setActiveTab] = useState('dashboard');
+    const initialTab = (() => {
+        try {
+            return new URLSearchParams(window.location.search).get('tab') || 'dashboard';
+        } catch {
+            return 'dashboard';
+        }
+    })();
+    const [activeTab, setActiveTab] = useState(initialTab);
     const [health, setHealth] = useState(null);
     useEffect(() => {
         async function checkHealth() {

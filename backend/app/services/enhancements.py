@@ -1,10 +1,11 @@
 import csv
 import io
-import json
 from collections import Counter
 from datetime import datetime, timezone
+from typing import Any, Dict, List
+
 import numpy as np
-from typing import List, Dict, Any, Tuple
+
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
 from backend.app.services.stats_engine import StatsEngine
 
@@ -237,7 +238,7 @@ class EnhancementsService:
         for cid, arts in cluster_map.items():
             if not arts:
                 continue
-            
+
             topic = arts[0].get("cluster_topic") or cid.replace("_", " ").title()
             primary_att = arts[0].get("attack_type", "Cyber Attack")
             primary_ind = arts[0].get("affected_industry", "Technology")
@@ -289,6 +290,8 @@ class EnhancementsService:
     def calculate_longitudinal_drift(articles: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Longitudinal drift tracker derived dynamically from observed article quarters.
+        Tracks quarterly counts across attack type, industry, location, and significance,
+        plus quarter-over-quarter Jensen-Shannon distribution drift and sparse-quarter flags.
         """
         observed_quarters = sorted({
             q for q in (a.get("quarter") for a in articles)
@@ -298,49 +301,116 @@ class EnhancementsService:
         attack_keys = list(ATTACK_TYPES)
         if any(a.get("attack_type") == "Unspecified" for a in articles):
             attack_keys.append("Unspecified")
+        industry_keys = sorted({str(a.get("affected_industry") or "Other / Unspecified") for a in articles} or set(INDUSTRIES))
+        location_keys = sorted({str(a.get("location") or "Global") for a in articles} or set(REGIONS))
+
         attack_trends = {att: [0] * len(quarters) for att in attack_keys}
+        industry_trends = {ind: [0] * len(quarters) for ind in industry_keys}
+        location_trends = {loc: [0] * len(quarters) for loc in location_keys}
+        sig_by_quarter: Dict[str, List[float]] = {q: [] for q in quarters}
         quarter_idx = {q: i for i, q in enumerate(quarters)}
 
         source_quarter_data = {}
 
         for a in articles:
-            q = a.get("quarter")
-            att = a.get("attack_type")
+            q = str(a.get("quarter") or "")
+            att = str(a.get("attack_type") or "")
+            ind = str(a.get("affected_industry") or "Other / Unspecified")
+            loc = str(a.get("location") or "Global")
             src = a.get("source", "Unknown")
-            alarm = a.get("alarmist_score", 0.0)
-            tech = a.get("technical_score", 0.0)
-            sig = a.get("significance_score", 0)
-
-            if q in quarter_idx and att in attack_trends:
-                attack_trends[att][quarter_idx[q]] += 1
+            alarm = float(a.get("alarmist_score", 0.0))
+            tech = float(a.get("technical_score", 0.0))
+            sig = float(a.get("significance_score", 0))
 
             if q in quarter_idx:
-                source_quarter_data.setdefault(src, {qt: {"alarms": [], "techs": [], "sigs": [], "count": 0} for qt in quarters})
+                qi = quarter_idx[q]
+                if att in attack_trends:
+                    attack_trends[att][qi] += 1
+                if ind in industry_trends:
+                    industry_trends[ind][qi] += 1
+                if loc in location_trends:
+                    location_trends[loc][qi] += 1
+                sig_by_quarter[q].append(sig)
+
+                source_quarter_data.setdefault(
+                    src,
+                    {qt: {"alarms": [], "techs": [], "sigs": [], "attacks": {}, "count": 0} for qt in quarters},
+                )
                 source_quarter_data[src][q]["alarms"].append(alarm)
                 source_quarter_data[src][q]["techs"].append(tech)
                 source_quarter_data[src][q]["sigs"].append(sig)
+                if att:
+                    source_quarter_data[src][q]["attacks"][att] = source_quarter_data[src][q]["attacks"].get(att, 0) + 1
                 source_quarter_data[src][q]["count"] += 1
+
+        significance_trends = [
+            round(float(np.mean(sig_by_quarter[q])), 3) if sig_by_quarter[q] else 0.0
+            for q in quarters
+        ]
+        quarter_counts = [len(sig_by_quarter[q]) for q in quarters]
+
+        # Quarter-over-quarter Jensen-Shannon distance across attack, industry, location
+        corpus_jsd_drift = []
+        for idx in range(1, len(quarters)):
+            prev_q, curr_q = quarters[idx - 1], quarters[idx]
+            prev_att = {k: float(attack_trends[k][idx - 1]) for k in attack_keys}
+            curr_att = {k: float(attack_trends[k][idx]) for k in attack_keys}
+            _, jsd_att = StatsEngine.calculate_kl_divergence(prev_att, curr_att)
+
+            prev_ind = {k: float(industry_trends[k][idx - 1]) for k in industry_keys}
+            curr_ind = {k: float(industry_trends[k][idx]) for k in industry_keys}
+            _, jsd_ind = StatsEngine.calculate_kl_divergence(prev_ind, curr_ind)
+
+            prev_loc = {k: float(location_trends[k][idx - 1]) for k in location_keys}
+            curr_loc = {k: float(location_trends[k][idx]) for k in location_keys}
+            _, jsd_loc = StatsEngine.calculate_kl_divergence(prev_loc, curr_loc)
+
+            corpus_jsd_drift.append({
+                "transition": f"{prev_q} -> {curr_q}",
+                "attack_type_jsd": jsd_att,
+                "industry_jsd": jsd_ind,
+                "location_jsd": jsd_loc,
+                "mean_jsd": round((jsd_att + jsd_ind + jsd_loc) / 3.0, 4),
+            })
 
         source_drift = {}
         for src, qmap in source_quarter_data.items():
             stats = []
+            prev_valid_attacks = None
             for q in quarters:
                 qd = qmap[q]
+                cnt = qd["count"]
+                sufficient = cnt >= 5
                 avg_alarm = round(float(np.mean(qd["alarms"])), 1) if qd["alarms"] else 0.0
                 avg_tech = round(float(np.mean(qd["techs"])), 1) if qd["techs"] else 0.0
                 avg_sig = round(float(np.mean(qd["sigs"])), 1) if qd["sigs"] else 0.0
+                jsd_vs_prev = None
+                if sufficient and prev_valid_attacks is not None:
+                    _, jsd_vs_prev = StatsEngine.calculate_kl_divergence(
+                        {k: float(v) for k, v in prev_valid_attacks.items()},
+                        {k: float(v) for k, v in qd["attacks"].items()},
+                    )
+                if sufficient:
+                    prev_valid_attacks = qd["attacks"]
                 stats.append({
                     "quarter": q,
-                    "articles_count": qd["count"],
+                    "articles_count": cnt,
+                    "sufficient_coverage": sufficient,
                     "avg_alarmist_score": avg_alarm,
                     "avg_technical_score": avg_tech,
-                    "avg_significance": avg_sig
+                    "avg_significance": avg_sig,
+                    "attack_jsd_vs_prev": jsd_vs_prev,
                 })
             source_drift[src] = stats
 
         return {
             "quarters": quarters,
+            "quarter_article_counts": quarter_counts,
             "attack_trends": attack_trends,
+            "industry_trends": industry_trends,
+            "location_trends": location_trends,
+            "significance_trends": significance_trends,
+            "corpus_jsd_drift": corpus_jsd_drift,
             "source_drift": source_drift
         }
 
@@ -417,10 +487,39 @@ class EnhancementsService:
     @staticmethod
     def get_regional_narrative_gaps() -> List[Dict[str, Any]]:
         """
-        NEW FEATURE 6: Multi-Language & Regional Narrative Gap Analyzer.
-        Surfaces narrative discrepancies between Western coverage and Regional/Local coverage.
+        Reference Case-Study Vignettes for Cross-Lingual Framing Comparison.
+        Clearly labeled as illustrative reference examples (non-corpus).
         """
         return REGIONAL_INCIDENTS
+
+    @staticmethod
+    def compute_corpus_regional_summary(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Computes actual regional coverage distributions, top attack types, and framing from the active corpus."""
+        region_groups: Dict[str, List[Dict[str, Any]]] = {}
+        for a in articles:
+            reg = str(a.get("location") or "Global")
+            region_groups.setdefault(reg, []).append(a)
+
+        summary = []
+        total = max(1, len(articles))
+        for reg, arts in sorted(region_groups.items(), key=lambda kv: len(kv[1]), reverse=True):
+            att_counts = Counter(str(a.get("attack_type") or "Unspecified") for a in arts)
+            top_attack, top_cnt = att_counts.most_common(1)[0]
+            mean_sig = round(float(np.mean([float(a.get("significance_score", 0)) for a in arts])), 2)
+            mean_alarm = round(float(np.mean([float(a.get("alarmist_score", 0.0)) for a in arts])), 1)
+            mean_tech = round(float(np.mean([float(a.get("technical_score", 0.0)) for a in arts])), 1)
+            summary.append({
+                "region": reg,
+                "article_count": len(arts),
+                "share_pct": round((len(arts) / total) * 100.0, 2),
+                "top_attack_type": top_attack,
+                "top_attack_share_pct": round((top_cnt / max(1, len(arts))) * 100.0, 1),
+                "mean_significance": mean_sig,
+                "mean_alarmist_score": mean_alarm,
+                "mean_technical_score": mean_tech,
+                "unique_sources": len({a.get("source") for a in arts}),
+            })
+        return summary
 
     @staticmethod
     def generate_executive_audit_brief(articles: List[Dict[str, Any]], entropies: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -433,7 +532,7 @@ class EnhancementsService:
         now = datetime.now(timezone.utc)
         total_arts = len(articles)
         unique_sources = len({a.get("source_domain") or a.get("source") for a in articles if a.get("source_domain") or a.get("source")})
-        quarters = sorted({a.get("quarter") for a in articles if a.get("quarter") and a.get("quarter") != "Unknown"})
+        quarters = sorted({str(q) for a in articles if (q := a.get("quarter")) and q != "Unknown"})
         quarter_span = f"{quarters[0]} – {quarters[-1]}" if quarters else "Active Window"
 
         top_source = entropies[0]["source"] if entropies else "N/A"
@@ -478,9 +577,9 @@ class EnhancementsService:
         ml_decision = "Leakage-Free Held-Out Baseline" if proposed_metrics else "Unverified"
 
         md = f"""# EXECUTIVE MEDIA BIAS AUDIT BRIEF
-**Platform:** CyberBiasLens Pro  
-**Generated At:** {now.strftime('%B %d, %Y - %H:%M:%S UTC')}  
-**Corpus Analyzed:** {total_arts} Cybersecurity Reports across {unique_sources} Outlets ({quarter_span})  
+**Platform:** CyberBiasLens Pro
+**Generated At:** {now.strftime('%B %d, %Y - %H:%M:%S UTC')}
+**Corpus Analyzed:** {total_arts} Cybersecurity Reports across {unique_sources} Outlets ({quarter_span})
 **Data Provenance:** {provenance}
 
 ---
@@ -530,9 +629,21 @@ This report summarizes dynamically computed statistics over the active configure
         }
 
     @staticmethod
-    def recommend_balanced_sources(analyzed_source: str, source_entropies: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def recommend_balanced_sources(
+        analyzed_source: str,
+        source_entropies: List[Dict[str, Any]],
+        articles: List[Dict[str, Any]] | None = None,
+        attack_type: str | None = None,
+        affected_industry: str | None = None,
+        query_text: str | None = None,
+    ) -> Dict[str, Any]:
         """
-        Balanced/High-Entropy Source & Cross-Coverage Suggesters.
+        Incident-Relevant & Diversity-Ranked Balanced Source Recommender.
+
+        Combines topical/incident relevance (matching attack_type, affected_industry,
+        and query keywords/CVEs in corpus articles) with Shannon diversity entropy
+        and sample-size reliability. Never labels high-entropy sources as objectively
+        unbiased; reports broad multi-sector coverage instead.
         """
         curr = None
         for s in source_entropies:
@@ -540,33 +651,99 @@ This report summarizes dynamically computed statistics over the active configure
                 curr = s
                 break
 
-        high_entropy = [s for s in source_entropies if s.get("composite_normalized_entropy", 0) >= 0.70 and s["source"] != analyzed_source]
-        tech_focused = [s for s in source_entropies if s.get("source_domain") in ["krebsonsecurity.com", "securityweek.com", "bleepingcomputer.com"] and s["source"] != analyzed_source]
+        # Extract informative tokens from query_text for same-incident matching
+        stop_words = {
+            "the", "and", "for", "with", "that", "this", "from", "into", "over",
+            "about", "after", "under", "attack", "cyber", "security", "report",
+        }
+        query_tokens = {
+            w.lower().strip(".,:;!?()[]{}\"'")
+            for w in (query_text or "").split()
+            if len(w.strip(".,:;!?()[]{}\"'")) >= 4 and w.lower().strip(".,:;!?()[]{}\"'") not in stop_words
+        }
 
-        recommendations = []
-        for h in high_entropy[:2]:
-            recommendations.append({
-                "source": h["source"],
-                "source_domain": h["source_domain"],
-                "reason": "Generalist Broad Perspective",
-                "composite_entropy": h["composite_normalized_entropy"],
-                "coverage_highlight": "Covers diverse industry sectors and global regions without sensational concentration."
+        # Group corpus articles by source for topical/incident overlap
+        source_arts: Dict[str, List[Dict[str, Any]]] = {}
+        for a in (articles or []):
+            source_arts.setdefault(str(a.get("source") or "Unknown"), []).append(a)
+
+        candidates = []
+        for s in source_entropies:
+            src_name = s["source"]
+            if src_name.lower() == analyzed_source.lower() or s["source_domain"].lower() == analyzed_source.lower():
+                continue
+
+            arts = source_arts.get(src_name, [])
+            n_arts = s.get("article_count", len(arts))
+            if n_arts < 10 and articles:
+                continue
+
+            entropy_val = float(s.get("composite_normalized_entropy", 0.0))
+            reliability = min(1.0, n_arts / 100.0)
+
+            matched_count = 0
+            token_match_count = 0
+            if arts and (attack_type or affected_industry or query_tokens):
+                for a in arts:
+                    att_ok = (not attack_type) or (a.get("attack_type", "").lower() == attack_type.lower())
+                    ind_ok = (not affected_industry) or (a.get("affected_industry", "").lower() == affected_industry.lower())
+                    title_low = str(a.get("title") or "").lower()
+                    tok_hits = sum(1 for tok in query_tokens if tok in title_low) if query_tokens else 0
+                    if tok_hits > 0:
+                        token_match_count += 1
+                    if (attack_type and att_ok) or (affected_industry and ind_ok) or tok_hits >= 1:
+                        if (not query_tokens or tok_hits >= 1 or (att_ok and ind_ok)):
+                            matched_count += 1
+                if query_tokens and token_match_count == 0 and matched_count == 0:
+                    continue
+                if (attack_type or affected_industry) and matched_count == 0:
+                    continue
+                relevance = min(1.0, (matched_count / max(1, len(arts))) * 2.5 + (0.25 if token_match_count > 0 else 0.0))
+            else:
+                # Without specific incident filters, require substantial entropy & corpus presence
+                if not arts and entropy_val < 0.50:
+                    continue
+                matched_count = int(round(n_arts * float((s.get("attack_distribution") or {}).get(attack_type, 0.0)))) if attack_type else n_arts
+                relevance = min(1.0, (matched_count / max(1, n_arts)) * 2.0) if attack_type else 0.5
+
+            rank_score = round((0.50 * relevance) + (0.35 * entropy_val) + (0.15 * reliability), 4)
+            reason_parts = []
+            if attack_type or affected_industry or query_tokens:
+                reason_parts.append(f"Matched {matched_count} relevant corpus reports")
+            reason_parts.append(f"H_norm={entropy_val:.2f} across {n_arts} articles")
+            candidates.append({
+                "source": src_name,
+                "source_domain": s["source_domain"],
+                "reason": " • ".join(reason_parts),
+                "composite_entropy": round(entropy_val, 3),
+                "relevance_score": round(relevance, 3),
+                "combined_rank_score": rank_score,
+                "matched_articles_count": matched_count,
+                "article_count": n_arts,
+                "coverage_highlight": (
+                    f"Covers {attack_type or 'diverse threat categories'} across multiple sectors/regions "
+                    f"(rank score {rank_score:.2f}; high entropy indicates breadth, not absolute neutrality)."
+                ),
             })
 
-        for t in tech_focused[:2]:
-            if t["source"] not in [r["source"] for r in recommendations]:
-                recommendations.append({
-                    "source": t["source"],
-                    "source_domain": t["source_domain"],
-                    "reason": "Deep Technical & Actionable Intelligence",
-                    "composite_entropy": t["composite_normalized_entropy"],
-                    "coverage_highlight": "Provides granular CVE root-cause analyses, vendor advisories, and mitigations."
-                })
+        candidates.sort(key=lambda x: (x["combined_rank_score"], x["composite_entropy"]), reverse=True)
+        top_recs = candidates[:4]
+
+        if not top_recs:
+            return {
+                "status": "no_suitable_alternatives",
+                "analyzed_source": analyzed_source,
+                "source_specialization": curr["category"] if curr else "Custom Query",
+                "message": "No alternative sources in the active corpus met the relevance and sample-coverage criteria.",
+                "recommended_balanced_outlets": [],
+            }
 
         return {
+            "status": "ok",
             "analyzed_source": analyzed_source,
             "source_specialization": curr["category"] if curr else "Custom Query",
-            "recommended_balanced_outlets": recommendations
+            "ranking_formula": "0.50 * topical_relevance + 0.35 * normalized_entropy + 0.15 * sample_reliability",
+            "recommended_balanced_outlets": top_recs,
         }
 
     @staticmethod
@@ -687,7 +864,7 @@ This report summarizes dynamically computed statistics over the active configure
         while strictly preserving extracted facts (attack type, sector, location, significance, CVEs).
         Returns Before vs After bias delta.
         """
-        from backend.app.services.extractor import ExtractorService, ALARMIST_KEYWORDS
+        from backend.app.services.extractor import ALARMIST_KEYWORDS, ExtractorService
 
         extracted = ExtractorService.analyze_full_text(f"{headline} {content}", domain=source_domain)
         original_alarm = extracted["alarmist_score"]
@@ -703,7 +880,6 @@ This report summarizes dynamically computed statistics over the active configure
 
         # Generate Neutral Headline
         cves_str = f" ({', '.join(extracted['cve_ids'])})" if extracted['cve_ids'] else ""
-        actor_mention = "Identified Threat Actors" if extracted['attack_type'] in ["APT", "Ransomware"] else "Adversaries"
         neutral_h = f"{extracted['affected_industry']} Sector: {extracted['attack_type']} Incident Reported in {extracted['location']}{cves_str}"
 
         # Generate Objective Fact-Focused Technical Summary
@@ -831,7 +1007,7 @@ This report summarizes dynamically computed statistics over the active configure
                             "timestamp": now_str,
                             "rule_name": r.get("name", "High Alarmism Alert"),
                             "severity": r.get("severity", "High"),
-                            "triggered_by": f"{a.get('source')}: {a.get('title')[:60]}...",
+                            "triggered_by": f"{a.get('source') or 'Unknown'}: {str(a.get('title') or '')[:60]}...",
                             "current_value": round(score, 1),
                             "threshold_value": val,
                             "message": f"Alarmist hype index ({score:.1f}) breached configured threshold ({val:.1f}).",

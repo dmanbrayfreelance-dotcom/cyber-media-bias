@@ -1,0 +1,20 @@
+{
+  "include": [
+    "backend",
+    "data"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    ".model_cache",
+    "models",
+    "frontend/dist"
+  ],
+  "extraPaths": [
+    "."
+  ],
+  "pythonVersion": "3.10",
+  "typeCheckingMode": "basic",
+  "reportMissingImports": "error",
+  "reportMissingTypeStubs": "none"
+}

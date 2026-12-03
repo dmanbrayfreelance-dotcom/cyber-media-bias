@@ -5,6 +5,7 @@
 data/real/
 data/cache/
 models/
+.model_cache/
 
 # Python
 __pycache__/

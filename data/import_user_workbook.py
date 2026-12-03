@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import zipfile
 import xml.etree.ElementTree as ET
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -40,8 +40,8 @@ def parse_workbook(path: Path) -> list[dict]:
     headers = parsed[0]
     records = []
     for values in parsed[1:]:
-        values += [""] * (len(headers) - len(values))
-        record = dict(zip(headers, values))
+        values = (values + [""] * len(headers))[:len(headers)]
+        record = dict(zip(headers, values, strict=True))
         raw_date = record.get("crd69_eventdate", "")
         try:
             date = (EPOCH + timedelta(days=float(raw_date))).isoformat().replace("+00:00", "Z")

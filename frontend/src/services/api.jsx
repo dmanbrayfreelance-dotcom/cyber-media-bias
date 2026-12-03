@@ -63,8 +63,10 @@ export const api = {
                 simulated_articles: simulatedArticles || []
             })
         });
-        if (!res.ok)
-            throw new Error('Failed to simulate Bayesian update');
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to simulate Bayesian update');
+        }
         return res.json();
     },
     async getMLBenchmark() {
@@ -95,6 +97,30 @@ export const api = {
         const res = await fetch(`${API_BASE}/analytics/heatmaps`);
         if (!res.ok)
             throw new Error('Failed to fetch heatmap data');
+        return res.json();
+    },
+    async getBias4D(minArticles = 5) {
+        const res = await fetch(`${API_BASE}/analytics/bias-4d?min_articles=${minArticles}`);
+        if (!res.ok)
+            throw new Error('Failed to fetch 4D bias scorecards');
+        return res.json();
+    },
+    async getRegionalCorpus() {
+        const res = await fetch(`${API_BASE}/analytics/regional-corpus`);
+        if (!res.ok)
+            throw new Error('Failed to fetch corpus regional breakdown');
+        return res.json();
+    },
+    async analyzeSocial(payload) {
+        const res = await fetch(`${API_BASE}/analyze/social`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload || {})
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({ detail: 'Failed to analyze social feed' }));
+            throw new Error(err.detail || 'Social analysis error');
+        }
         return res.json();
     },
     async getCredibilityMatrix() {
@@ -130,8 +156,10 @@ export const api = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text_or_url, expected_language })
         });
-        if (!res.ok)
-            throw new Error('Failed to analyze multilingual text');
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to analyze multilingual text');
+        }
         return res.json();
     },
     async rewriteNeutral(headline, content, source_domain) {
@@ -140,8 +168,10 @@ export const api = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ headline, content, source_domain })
         });
-        if (!res.ok)
-            throw new Error('Failed to generate neutral rewrite');
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to generate neutral rewrite');
+        }
         return res.json();
     },
     async getEchoChamber() {
@@ -162,8 +192,10 @@ export const api = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ feed_url, max_items })
         });
-        if (!res.ok)
-            throw new Error('Failed to harvest RSS feed');
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Failed to harvest RSS feed');
+        }
         return res.json();
     },
     getExportCsvUrl() {

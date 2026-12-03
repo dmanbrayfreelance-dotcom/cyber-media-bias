@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+from typing import Optional
+
 from dotenv import load_dotenv
 
 current_dir = Path(__file__).resolve().parent
@@ -16,7 +18,7 @@ for p in env_paths:
         break
 
 
-def _as_bool(value: str, default: bool = False) -> bool:
+def _as_bool(value: Optional[str], default: bool = False) -> bool:
     if value is None:
         return default
     return value.strip().lower() in {"1", "true", "yes", "on"}
@@ -39,5 +41,13 @@ class Settings:
         if origin.strip()
     ]
     DATA_PATH: Path = Path(os.getenv("DATA_PATH", str(PROJECT_ROOT / "data" / "processed" / "cybernews_normalized_events.json")))
+    MODEL_ARTIFACT_DIR: Path = Path(os.getenv("MODEL_ARTIFACT_DIR", str(PROJECT_ROOT / "models")))
+    HF_CACHE_DIR: Path = Path(os.getenv("HF_CACHE_DIR", str(PROJECT_ROOT / ".model_cache" / "huggingface")))
+    ENABLE_LOCAL_LLM: bool = _as_bool(os.getenv("ENABLE_LOCAL_LLM"), default=True)
+    LOCAL_LLM_MODEL: str = os.getenv("LOCAL_LLM_MODEL", "Qwen/Qwen2.5-0.5B-Instruct").strip()
+    NER_MODEL: str = os.getenv("NER_MODEL", "Babelscape/wikineural-multilingual-ner").strip()
+    SPACY_NER_MODEL: str = os.getenv("SPACY_NER_MODEL", "xx_ent_wiki_sm").strip()
+    SENTIMENT_MODEL: str = os.getenv("SENTIMENT_MODEL", "nlptown/bert-base-multilingual-uncased-sentiment").strip()
+    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2").strip()
 
 settings = Settings()

@@ -1,5 +1,5 @@
 import re
-from typing import Dict, List, Any, Tuple
+from typing import Any, Dict, List, Tuple
 
 # Core Taxonomy matching IEEE TCSS Dec 2025 Paper
 ATTACK_TYPES = [
@@ -90,7 +90,7 @@ class ExtractorService:
     def classify_attack_type(text: str) -> Tuple[str, float]:
         """Scores text against attack lexicons and returns (attack_type, confidence)."""
         lower = text.lower()
-        scores = {att: 0 for att in ATTACK_TYPES}
+        scores: Dict[str, float] = {att: 0.0 for att in ATTACK_TYPES}
 
         for att, terms in ATTACK_LEXICONS.items():
             for t in terms:
@@ -104,7 +104,7 @@ class ExtractorService:
         if cves:
             scores["Vulnerability"] += len(cves) * 3.0
 
-        best_att = max(scores, key=scores.get)
+        best_att = max(scores, key=lambda k: scores[k])
         total_score = sum(scores.values())
 
         if total_score > 0 and scores[best_att] > 0:
@@ -120,7 +120,7 @@ class ExtractorService:
             for t in terms:
                 scores[ind] += lower.count(t)
 
-        best_ind = max(scores, key=scores.get)
+        best_ind = max(scores, key=lambda k: scores[k])
         if scores[best_ind] > 0:
             return best_ind
         return "Technology & Software"
@@ -139,7 +139,7 @@ class ExtractorService:
                     if detected_country == "International" and t not in ["europe", "asia", "america", "global", "middle east"]:
                         detected_country = t.title()
 
-        best_reg = max(region_scores, key=region_scores.get)
+        best_reg = max(region_scores, key=lambda k: region_scores[k])
         if region_scores[best_reg] > 0:
             return best_reg, detected_country
         return "North America", "United States"
@@ -165,7 +165,7 @@ class ExtractorService:
         # Exclamations and all-caps count
         exclamations = text.count("!")
         all_caps_words = len([w for w in text.split() if len(w) > 3 and w.isupper() and w.isalpha()])
-        
+
         raw_alarm = (alarm_hits * 18.0) + (exclamations * 8.0) + (all_caps_words * 4.0)
         # Normalize relative to length
         alarmist_score = min(100.0, max(5.0, raw_alarm * (500.0 / max(300, word_count))))

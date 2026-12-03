@@ -1,0 +1,318 @@
+{
+  "raw_count": 9314,
+  "normalized_count": 8947,
+  "duplicates_removed": 367,
+  "unique_sources": 143,
+  "unique_source_domains": 144,
+  "missing_required_fields": {
+    "id": 0,
+    "title": 0,
+    "source": 0,
+    "source_domain": 0,
+    "url": 0,
+    "publication_date": 0,
+    "quarter": 0,
+    "attack_type": 0,
+    "affected_industry": 0,
+    "location": 0,
+    "country": 0,
+    "significance_score": 0
+  },
+  "significance_distribution": {
+    "1": 219,
+    "2": 1031,
+    "3": 4101,
+    "4": 3494,
+    "5": 102
+  },
+  "quarters": {
+    "2023-Q4": 1575,
+    "2024-Q1": 1644,
+    "2024-Q2": 1987,
+    "2024-Q3": 2320,
+    "2024-Q4": 1421
+  },
+  "attack_type_counts": {
+    "Phishing": 1924,
+    "Zero-Day": 1346,
+    "Unspecified": 1285,
+    "Malware": 1216,
+    "APT": 1198,
+    "Insider Threat": 685,
+    "Supply Chain": 535,
+    "DDoS": 350,
+    "Ransomware": 237,
+    "Vulnerability": 146,
+    "Data Breach": 25
+  },
+  "industry_counts": {
+    "Technology & Software": 4627,
+    "Government & Defense": 1914,
+    "Finance & Banking": 769,
+    "Healthcare": 344,
+    "Energy & Critical Infrastructure": 301,
+    "Manufacturing": 211,
+    "Retail & E-Commerce": 208,
+    "Transportation & Logistics": 178,
+    "Media & Entertainment": 169,
+    "Education": 146,
+    "Other / Unspecified": 80
+  },
+  "region_counts": {
+    "Global": 4403,
+    "North America": 1990,
+    "Asia-Pacific": 1222,
+    "Europe": 1014,
+    "Middle East": 250,
+    "Africa": 45,
+    "Latin America": 23
+  },
+  "top_15_sources": [
+    [
+      "SecurityWeek",
+      1712
+    ],
+    [
+      "The Hacker News",
+      1318
+    ],
+    [
+      "Dark Reading",
+      1295
+    ],
+    [
+      "Benzinga",
+      477
+    ],
+    [
+      "Cybersecurity Dive",
+      426
+    ],
+    [
+      "Daily Mail",
+      323
+    ],
+    [
+      "MSN",
+      312
+    ],
+    [
+      "NDTV",
+      277
+    ],
+    [
+      "The Guardian",
+      267
+    ],
+    [
+      "Nextgov/FCW",
+      248
+    ],
+    [
+      "The Stack",
+      244
+    ],
+    [
+      "Times of India",
+      240
+    ],
+    [
+      "The Wall Street Journal",
+      198
+    ],
+    [
+      "Fox News",
+      187
+    ],
+    [
+      "CNBC",
+      135
+    ]
+  ],
+  "top_15_countries": [
+    [
+      "Global",
+      4295
+    ],
+    [
+      "United States",
+      972
+    ],
+    [
+      "USA",
+      795
+    ],
+    [
+      "United Kingdom",
+      403
+    ],
+    [
+      "India",
+      395
+    ],
+    [
+      "China",
+      348
+    ],
+    [
+      "Russia",
+      193
+    ],
+    [
+      "Australia",
+      176
+    ],
+    [
+      "Iran",
+      142
+    ],
+    [
+      "Multiple",
+      111
+    ],
+    [
+      "North Korea",
+      110
+    ],
+    [
+      "Ukraine",
+      74
+    ],
+    [
+      "UK",
+      65
+    ],
+    [
+      "Canada",
+      62
+    ],
+    [
+      "Israel",
+      56
+    ]
+  ],
+  "sample_raw_attack_labels": [
+    [
+      "Social Engineering Attacks",
+      1408
+    ],
+    [
+      "Zero-Day Exploits",
+      1355
+    ],
+    [
+      "Advanced Persistent Threats (APTs)",
+      1279
+    ],
+    [
+      "Malware",
+      1191
+    ],
+    [
+      "None",
+      1010
+    ],
+    [
+      "Insider Threats",
+      693
+    ],
+    [
+      "Supply Chain Attacks",
+      554
+    ],
+    [
+      "Denial-of-Service (DoS) and Distributed Denial-of-Service (DDoS) Attacks",
+      392
+    ],
+    [
+      "Phishing",
+      343
+    ],
+    [
+      "Ransomware",
+      246
+    ],
+    [
+      "Password Attacks",
+      223
+    ],
+    [
+      "Unknown",
+      102
+    ],
+    [
+      "Unspecified",
+      66
+    ],
+    [
+      "Business Email Compromise (BEC)",
+      59
+    ],
+    [
+      "Man-in-the-Middle (MitM) Attacks",
+      54
+    ]
+  ],
+  "sample_raw_industry_labels": [
+    [
+      "Information Technology and Telecommunications",
+      4795
+    ],
+    [
+      "Government and Public Administration",
+      2007
+    ],
+    [
+      "Financial Services",
+      807
+    ],
+    [
+      "Healthcare and Public Health",
+      358
+    ],
+    [
+      "Manufacturing and Industrial",
+      213
+    ],
+    [
+      "Retail and E-commerce",
+      211
+    ],
+    [
+      "Transportation and Logistics",
+      197
+    ],
+    [
+      "Energy and Utilities",
+      184
+    ],
+    [
+      "Media and Entertainment",
+      174
+    ],
+    [
+      "Education and Research",
+      152
+    ],
+    [
+      "Critical Infrastructure",
+      124
+    ],
+    [
+      "Hospitality and Tourism",
+      33
+    ],
+    [
+      "Professional Services",
+      19
+    ],
+    [
+      "Real Estate and Construction",
+      17
+    ],
+    [
+      "Agriculture and Food Services",
+      7
+    ]
+  ]
+}

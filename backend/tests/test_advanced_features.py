@@ -1,8 +1,7 @@
-import pytest
-from backend.app.services.stats_engine import StatsEngine
-from backend.app.services.ingestion import IngestionService
 from backend.app.services.enhancements import EnhancementsService
-from backend.app.services.extractor import ExtractorService
+from backend.app.services.ingestion import IngestionService
+from backend.app.services.stats_engine import StatsEngine
+
 
 def test_bootstrap_entropy_ci():
     """Verifies that 95% bootstrap confidence intervals are properly bounded [0, 1]."""
@@ -69,7 +68,7 @@ def test_neutral_rewrite_assistant():
     """Verifies that sensational headlines are neutralized and hype adjectives removed."""
     headline = "Catastrophic Bloodbath: Terrifying Ransomware Cripples Major Hospital Network in Shocking Midnight Attack"
     content = "The devastating hack paralyzed medical facilities, causing pandemonium and pushing doctors to the brink of collapse with zero CVE mitigations."
-    
+
     rewrite = EnhancementsService.generate_neutral_rewrite(headline, content)
     assert rewrite["after_alarmist_score"] < rewrite["before_alarmist_score"]
     assert rewrite["bias_reduction_pct"] > 30.0
@@ -106,3 +105,62 @@ def test_bias_alert_rules():
     assert len(alerts) == 1
     assert alerts[0]["severity"] == "Critical"
     assert alerts[0]["current_value"] == 95.0
+
+
+def test_balanced_recommender_relevance_and_empty_case():
+    sample_articles = (
+        [{"source": "WireA", "source_domain": "wirea.com", "attack_type": "Ransomware", "affected_industry": "Healthcare", "location": "North America", "title": "Hospital ransomware incident"} for _ in range(12)]
+        + [{"source": "WireA", "source_domain": "wirea.com", "attack_type": "Phishing", "affected_industry": "Finance & Banking", "location": "Europe", "title": "Bank phishing campaign"} for _ in range(8)]
+        + [{"source": "NicheB", "source_domain": "nicheb.com", "attack_type": "DDoS", "affected_industry": "Telecommunications", "location": "Asia-Pacific", "title": "Telecom DDoS flood"} for _ in range(15)]
+    )
+    entropies = StatsEngine.calculate_source_entropies(sample_articles)
+    recs = EnhancementsService.recommend_balanced_sources(
+        analyzed_source="NicheB",
+        source_entropies=entropies,
+        articles=sample_articles,
+        attack_type="Ransomware",
+        query_text="hospital ransomware",
+    )
+    assert recs["status"] == "ok"
+    assert recs["recommended_balanced_outlets"][0]["source"] == "WireA"
+    assert recs["recommended_balanced_outlets"][0]["matched_articles_count"] >= 1
+
+    no_match = EnhancementsService.recommend_balanced_sources(
+        analyzed_source="NicheB",
+        source_entropies=entropies,
+        articles=sample_articles,
+        query_text="nonexistent_quantum_token_xyz999",
+    )
+    assert no_match["status"] == "no_suitable_alternatives"
+    assert no_match["recommended_balanced_outlets"] == []
+
+
+def test_social_analysis_service_metadata_and_disclosure():
+    from backend.app.services.social_service import social_service
+
+    corpus = [
+        {"source": "WireA", "attack_type": "Ransomware", "alarmist_score": 30.0, "significance_score": 3, "title": "Ransomware update"}
+    ]
+    res = social_service.analyze_posts(
+        [{"platform": "X", "author": "alice", "text": "URGENT LockBit ransomware hit hospital in Berlin! #ransomware @cert"}],
+        corpus_articles=corpus,
+    )
+    assert res["posts_analyzed"] == 1
+    assert "ransomware" in res["posts"][0]["social_metadata"]["hashtags"]
+    assert "cert" in res["posts"][0]["social_metadata"]["mentions"]
+    assert "not configured" in res["api_disclosure"]
+
+
+def test_multilingual_sentiment_and_significance_models():
+    from backend.app.services.scoring_service import scoring_service
+
+    pos = scoring_service.analyze_sentiment("Excellent security patch improves system resilience and protects all enterprise users!")
+    neg = scoring_service.analyze_sentiment("Catastrophic ransomware nightmare destroys hospital systems and causes massive chaos!")
+    neu = scoring_service.analyze_sentiment("CISA issued advisory AA24-131A regarding CVE-2024-3094.")
+    es = scoring_service.analyze_sentiment("Excelente actualización de seguridad mejora la protección del sistema.")
+
+    assert pos["sentiment_method"] == "transformer_multilingual_sentiment"
+    assert neg["sentiment_method"] == "transformer_multilingual_sentiment"
+    assert pos["sentiment_score"] > neg["sentiment_score"]
+    assert -1.0 <= neu["sentiment_score"] <= 1.0
+    assert -1.0 <= es["sentiment_score"] <= 1.0

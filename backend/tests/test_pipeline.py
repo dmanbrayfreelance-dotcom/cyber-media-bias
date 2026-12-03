@@ -1,14 +1,19 @@
 import pytest
-from backend.app.services.ingestion import IngestionService
-from backend.app.services.extractor import ExtractorService
-from backend.app.models.schemas import LiveAnalysisRequest
-from backend.app.routes.analyze import analyze_content, list_articles
-from backend.app.routes.analytics import (
-    get_chi_square_tests, get_shannon_entropies, get_ml_benchmarks,
-    get_credibility_matrix, get_regional_narrative_gaps
-)
-from backend.app.routes.recommendations import get_executive_audit_brief
+
 from backend.app.main import health_check
+from backend.app.models.schemas import LiveAnalysisRequest
+from backend.app.routes.analytics import (
+    get_chi_square_tests,
+    get_credibility_matrix,
+    get_ml_benchmarks,
+    get_regional_narrative_gaps,
+    get_shannon_entropies,
+)
+from backend.app.routes.analyze import analyze_content
+from backend.app.routes.recommendations import get_executive_audit_brief
+from backend.app.services.extractor import ExtractorService
+from backend.app.services.ingestion import IngestionService
+
 
 def test_domain_normalization_regex():
     assert IngestionService.normalize_domain("https://www.bleepingcomputer.com/news/security/article1") == "bleepingcomputer.com"
@@ -49,12 +54,28 @@ async def test_live_analysis_endpoint():
         custom_source="BleepingComputer"
     )
     res = await analyze_content(req)
-    assert res.attack_type == "Ransomware"
+    assert res.attack_type_source == "trained_ml_multinomial_logreg"
+    assert res.affected_industry_source == "trained_ml_multinomial_logreg"
+    assert res.attack_type == res.ml_predicted_attack_type
+    assert res.affected_industry == res.ml_affected_industry
+    assert res.explanation_target_class == res.attack_type
     assert res.alarmist_score > 0
     assert res.technical_score > 0
     assert len(res.shap_attributions) > 0
-    assert res.scoring_method == "heuristic_rubric"
-    assert "not validated model" in res.scoring_disclosure
+    assert res.explanation_method == "shap.LinearExplainer"
+    assert res.significance_method == "tfidf_ridge_regression"
+    assert res.sentiment_method in {"transformer_multilingual_sentiment", "heuristic_fallback"}
+
+    ml_only_req = LiveAnalysisRequest(
+        input_type="text",
+        content="Critical Microsoft zero-day flaw actively exploited in enterprise cloud infrastructure with CVE-2024-3094 advisory.",
+        run_llm=False,
+    )
+    ml_only_res = await analyze_content(ml_only_req)
+    assert ml_only_res.attack_type_source == "trained_ml_multinomial_logreg"
+    assert ml_only_res.affected_industry_source == "trained_ml_multinomial_logreg"
+    assert ml_only_res.llm_attack_type is None
+    assert ml_only_res.explanation_target_class == ml_only_res.attack_type
 
 @pytest.mark.asyncio
 async def test_analytics_endpoints():

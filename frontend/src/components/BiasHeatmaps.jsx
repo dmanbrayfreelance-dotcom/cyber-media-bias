@@ -1,35 +1,53 @@
-import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
 import React, { useState, useEffect } from 'react';
-import { Grid, BarChart } from 'lucide-react';
+import { Grid, BarChart, Layers, AlertTriangle } from 'lucide-react';
 import { api } from '../services/api';
+
 export const BiasHeatmaps = () => {
     const [heatmaps, setHeatmaps] = useState(null);
     const [chiSquares, setChiSquares] = useState([]);
+    const [bias4d, setBias4d] = useState(null);
     const [selectedDimension, setSelectedDimension] = useState('attack');
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState(null);
+
     useEffect(() => {
         async function loadData() {
             try {
-                const [hmData, chiData] = await Promise.all([
+                const [hmData, chiData, b4dData] = await Promise.all([
                     api.getHeatmaps(),
-                    api.getChiSquare()
+                    api.getChiSquare(),
+                    api.getBias4D(10),
                 ]);
                 setHeatmaps(hmData);
                 setChiSquares(chiData);
-            }
-            catch (err) {
-                console.error('Error loading heatmap data:', err);
-            }
-            finally {
+                setBias4d(b4dData);
+            } catch (err) {
+                setError(err.message || 'Failed to load heatmap and 4D bias analytics.');
+            } finally {
                 setLoading(false);
             }
         }
         loadData();
     }, []);
-    if (loading || !heatmaps) {
-        return (_jsxs("div", { className: "bg-white rounded-3xl p-8 border border-slate-100 shadow-clean flex items-center justify-center space-x-3", children: [_jsx("div", { className: "w-5 h-5 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" }), _jsx("span", { className: "text-sm font-medium text-slate-500", children: "Computing Contingency Matrices & Chi-Square Tests..." })] }));
+
+    if (loading) {
+        return (
+            <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-clean flex items-center justify-center space-x-3">
+                <div className="w-5 h-5 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
+                <span className="text-sm font-medium text-slate-500">Computing Contingency Matrices, Chi-Square Tests & 4D Bias Scorecards...</span>
+            </div>
+        );
     }
-    // Active matrix configuration
+
+    if (error || !heatmaps) {
+        return (
+            <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-rose-700 text-xs flex items-center space-x-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{error || 'Heatmap analytics are currently unavailable.'}</span>
+            </div>
+        );
+    }
+
     let columns = [];
     let matrixData = [];
     let currentChiKey = 'attack_type';
@@ -37,58 +55,241 @@ export const BiasHeatmaps = () => {
         columns = heatmaps.attack_type_heatmap.columns;
         matrixData = heatmaps.attack_type_heatmap.data;
         currentChiKey = 'attack_type';
-    }
-    else if (selectedDimension === 'industry') {
+    } else if (selectedDimension === 'industry') {
         columns = heatmaps.industry_heatmap.columns;
         matrixData = heatmaps.industry_heatmap.data;
         currentChiKey = 'affected_industry';
-    }
-    else if (selectedDimension === 'location') {
+    } else if (selectedDimension === 'location') {
         columns = heatmaps.location_heatmap.columns;
         matrixData = heatmaps.location_heatmap.data;
         currentChiKey = 'location';
-    }
-    else {
+    } else {
         columns = heatmaps.significance_heatmap.columns;
         matrixData = heatmaps.significance_heatmap.data;
         currentChiKey = 'significance_score';
     }
+
     const currentChi = chiSquares.find((c) => c.feature === currentChiKey);
     let maxCellVal = 1;
     matrixData.forEach((row) => {
         columns.forEach((col) => {
             const val = Number(row[String(col)] || 0);
-            if (val > maxCellVal)
-                maxCellVal = val;
+            if (val > maxCellVal) maxCellVal = val;
         });
     });
+
     const getHeatmapColor = (val, max) => {
-        if (val === 0)
-            return 'bg-slate-50 text-slate-400 border border-slate-100';
+        if (val === 0) return 'bg-slate-50 text-slate-400 border border-slate-100';
         const intensity = val / max;
-        if (intensity > 0.75)
-            return 'bg-orange-500 text-white font-extrabold border border-orange-600 shadow-sm shadow-orange-500/30';
-        if (intensity > 0.50)
-            return 'bg-orange-300 text-slate-900 font-bold border border-orange-400';
-        if (intensity > 0.25)
-            return 'bg-orange-100 text-orange-950 font-semibold border border-orange-200';
+        if (intensity > 0.75) return 'bg-orange-500 text-white font-extrabold border border-orange-600 shadow-sm shadow-orange-500/30';
+        if (intensity > 0.50) return 'bg-orange-300 text-slate-900 font-bold border border-orange-400';
+        if (intensity > 0.25) return 'bg-orange-100 text-orange-950 font-semibold border border-orange-200';
         return 'bg-orange-50/70 text-slate-700 border border-orange-100';
     };
-    return (_jsxs("div", { className: "space-y-6", children: [_jsxs("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-100 rounded-3xl p-6 shadow-clean", children: [_jsxs("div", { children: [_jsxs("h3", { className: "text-lg font-extrabold text-slate-900 flex items-center space-x-2", children: [_jsx(Grid, { className: "w-5 h-5 text-orange-500" }), _jsx("span", { children: "Cross-Source Coverage Heatmaps" })] }), _jsx("p", { className: "text-xs text-slate-500 mt-0.5", children: "Empirical contingency distributions across news sources and reporting sectors" })] }), _jsxs("div", { className: "flex flex-wrap items-center gap-1.5 bg-slate-50 p-1.5 rounded-2xl border border-slate-200", children: [_jsx("button", { onClick: () => setSelectedDimension('attack'), className: `px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedDimension === 'attack'
-                                    ? 'bg-orange-500 text-white shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'}`, children: "Attack Type" }), _jsx("button", { onClick: () => setSelectedDimension('industry'), className: `px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedDimension === 'industry'
-                                    ? 'bg-orange-500 text-white shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'}`, children: "Affected Industry" }), _jsx("button", { onClick: () => setSelectedDimension('location'), className: `px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedDimension === 'location'
-                                    ? 'bg-orange-500 text-white shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'}`, children: "Location / Region" }), _jsx("button", { onClick: () => setSelectedDimension('significance'), className: `px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${selectedDimension === 'significance'
-                                    ? 'bg-orange-500 text-white shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'}`, children: "Significance (0\u20135)" })] })] }), currentChi && (_jsxs("div", { className: "bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col md:flex-row md:items-center justify-between gap-4", children: [_jsxs("div", { className: "flex items-start space-x-3", children: [_jsx("div", { className: `p-2.5 rounded-2xl mt-0.5 ${currentChi.reject_null ? 'bg-orange-50 text-orange-600 border border-orange-200' : 'bg-slate-100 text-slate-500'}`, children: _jsx(BarChart, { className: "w-5 h-5" }) }), _jsxs("div", { children: [_jsxs("div", { className: "flex items-center space-x-2", children: [_jsx("span", { className: "text-sm font-extrabold text-slate-900 font-mono", children: "Chi-Square Test of Independence (\u03C7\u00B2)" }), _jsx("span", { className: `text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono ${currentChi.reject_null
-                                                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                                    : 'bg-slate-100 text-slate-600'}`, children: currentChi.reject_null ? 'H₀ REJECTED (p < 0.05)' : 'EXPLORATORY / NOT REJECTED' }), currentChi.expected_cells_total != null && currentChi.expected_cells_below_five != null && (_jsxs("span", { className: `text-[10px] font-bold px-2 py-0.5 rounded-full font-mono ${currentChi.assumptions_met
-                                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                                    : 'bg-amber-50 text-amber-700 border border-amber-200'}`, children: ["Expected < 5: ", currentChi.expected_cells_below_five, "/", currentChi.expected_cells_total] }))] }), _jsx("p", { className: "text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed", children: currentChi.interpretation })] })] }), _jsxs("div", { className: "flex items-center space-x-4 bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-100 shrink-0 text-xs font-mono", children: [_jsxs("div", { children: [_jsx("span", { className: "text-slate-400 block text-[10px]", children: "\u03C7\u00B2 STAT" }), _jsx("span", { className: "text-orange-600 font-bold text-sm", children: currentChi.chi2_statistic })] }), _jsx("div", { className: "w-px h-8 bg-slate-200" }), _jsxs("div", { children: [_jsx("span", { className: "text-slate-400 block text-[10px]", children: "P-VALUE" }), _jsx("span", { className: "text-emerald-600 font-bold text-sm", children: currentChi.p_value < 0.0001 ? '< 0.0001' : currentChi.p_value.toFixed(4) })] }), _jsx("div", { className: "w-px h-8 bg-slate-200" }), _jsxs("div", { children: [_jsx("span", { className: "text-slate-400 block text-[10px]", children: "DF" }), _jsx("span", { className: "text-slate-700 font-bold text-sm", children: currentChi.degrees_of_freedom })] })] })] })), _jsxs("div", { className: "bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-clean", children: [_jsx("div", { className: "overflow-x-auto", children: _jsxs("table", { className: "w-full text-xs text-left border-collapse", children: [_jsx("thead", { children: _jsxs("tr", { className: "bg-slate-50 border-b border-slate-100 text-slate-500 font-mono", children: [_jsx("th", { className: "py-3 px-4 font-bold text-slate-900 sticky left-0 bg-slate-50 z-10 w-44", children: "News Source" }), _jsx("th", { className: "py-3 px-2 text-center text-slate-400", children: "Total" }), columns.map((col, idx) => (_jsx("th", { className: "py-3 px-3 text-center whitespace-nowrap min-w-[90px] font-bold", children: String(col) }, idx)))] }) }), _jsx("tbody", { className: "divide-y divide-slate-100 font-mono", children: matrixData.map((row, rIdx) => (_jsxs("tr", { className: "hover:bg-slate-50/60 transition-colors", children: [_jsx("td", { className: "py-2.5 px-4 font-bold text-slate-800 sticky left-0 bg-white hover:bg-slate-50 z-10 border-r border-slate-100 flex items-center justify-between", children: _jsx("span", { children: row.source }) }), _jsx("td", { className: "py-2.5 px-2 text-center font-bold text-slate-500 bg-slate-50/50", children: row.total }), columns.map((col, cIdx) => {
-                                                const count = Number(row[String(col)] || 0);
-                                                const pct = row.total > 0 ? ((count / row.total) * 100).toFixed(0) : 0;
-                                                return (_jsx("td", { className: "p-1 text-center", children: _jsxs("div", { className: `py-2 px-1 rounded-xl transition-all cursor-default ${getHeatmapColor(count, maxCellVal)}`, title: `${row.source} reported ${count} times on ${col} (${pct}% of its coverage)`, children: [_jsx("span", { className: "text-xs", children: count }), count > 0 && _jsxs("span", { className: "block text-[9px] opacity-80", children: [pct, "%"] })] }) }, cIdx));
-                                            })] }, rIdx))) })] }) }), _jsxs("div", { className: "p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500", children: [_jsxs("div", { className: "flex items-center space-x-2", children: [_jsx("span", { children: "Coverage Intensity:" }), _jsxs("div", { className: "flex items-center space-x-1 font-mono", children: [_jsx("span", { className: "w-6 h-5 rounded-lg bg-slate-100 border border-slate-200 inline-block text-[10px] text-center text-slate-400", children: "0" }), _jsx("span", { className: "w-6 h-5 rounded-lg bg-orange-100 border border-orange-200 inline-block text-[10px] text-center text-orange-800", children: "Low" }), _jsx("span", { className: "w-6 h-5 rounded-lg bg-orange-300 border border-orange-400 inline-block text-[10px] text-center text-slate-900", children: "Mid" }), _jsx("span", { className: "w-6 h-5 rounded-lg bg-orange-500 border border-orange-600 inline-block text-[10px] text-center text-white font-bold", children: "High" })] })] }), _jsx("span", { className: "font-mono text-[11px] text-slate-400", children: "Hover over any cell to view exact article count and normalized percentage" })] })] })] }));
+
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-100 rounded-3xl p-6 shadow-clean">
+                <div>
+                    <h3 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
+                        <Grid className="w-5 h-5 text-orange-500" />
+                        <span>Cross-Source Coverage Heatmaps</span>
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">Empirical contingency distributions across news sources and reporting sectors</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 p-1.5 rounded-2xl border border-slate-200">
+                    {[
+                        ['attack', 'Attack Type'],
+                        ['industry', 'Affected Industry'],
+                        ['location', 'Location / Region'],
+                        ['significance', 'Significance (0–5)'],
+                    ].map(([key, label]) => (
+                        <button
+                            key={key}
+                            onClick={() => setSelectedDimension(key)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                                selectedDimension === key ? 'bg-orange-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {currentChi && (
+                <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start space-x-3">
+                        <div className={`p-2.5 rounded-2xl mt-0.5 ${currentChi.reject_null ? 'bg-orange-50 text-orange-600 border border-orange-200' : 'bg-slate-100 text-slate-500'}`}>
+                            <BarChart className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-extrabold text-slate-900 font-mono">Chi-Square Test of Independence (χ²)</span>
+                                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono ${
+                                    currentChi.reject_null ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600'
+                                }`}>
+                                    {currentChi.reject_null ? 'H₀ REJECTED (p < 0.05)' : 'EXPLORATORY / NOT REJECTED'}
+                                </span>
+                                {currentChi.cramers_v != null && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full font-mono bg-orange-50 text-orange-700 border border-orange-200">
+                                        Cramér's V: {currentChi.cramers_v} ({currentChi.effect_size_label})
+                                    </span>
+                                )}
+                                {currentChi.expected_cells_total != null && currentChi.expected_cells_below_five != null && (
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full font-mono ${
+                                        currentChi.assumptions_met ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    }`}>
+                                        Expected &lt; 5: {currentChi.expected_cells_below_five}/{currentChi.expected_cells_total}
+                                    </span>
+                                )}
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">{currentChi.interpretation}</p>
+                            {currentChi.collapsed_diagnostics && (
+                                <p className="text-[11px] font-mono text-slate-500 mt-1">
+                                    Collapsed sparse-category diagnostic: χ²={currentChi.collapsed_diagnostics.chi2_statistic}, p={currentChi.collapsed_diagnostics.p_value.toExponential(2)}, Cramér's V={currentChi.collapsed_diagnostics.cramers_v}, cells&lt;5={currentChi.collapsed_diagnostics.expected_cells_below_five}/{currentChi.collapsed_diagnostics.expected_cells_total}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                    <div className="flex items-center space-x-4 bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-100 shrink-0 text-xs font-mono">
+                        <div>
+                            <span className="text-slate-400 block text-[10px]">χ² STAT</span>
+                            <span className="text-orange-600 font-bold text-sm">{currentChi.chi2_statistic}</span>
+                        </div>
+                        <div className="w-px h-8 bg-slate-200" />
+                        <div>
+                            <span className="text-slate-400 block text-[10px]">P-VALUE</span>
+                            <span className="text-emerald-600 font-bold text-sm">{currentChi.p_value < 0.0001 ? '< 0.0001' : currentChi.p_value.toFixed(4)}</span>
+                        </div>
+                        <div className="w-px h-8 bg-slate-200" />
+                        <div>
+                            <span className="text-slate-400 block text-[10px]">DF</span>
+                            <span className="text-slate-700 font-bold text-sm">{currentChi.degrees_of_freedom}</span>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            <div className="bg-white border border-slate-100 rounded-3xl overflow-hidden shadow-clean">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                        <thead>
+                            <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-mono">
+                                <th className="py-3 px-4 font-bold text-slate-900 sticky left-0 bg-slate-50 z-10 w-44">News Source</th>
+                                <th className="py-3 px-2 text-center text-slate-400">Total</th>
+                                {columns.map((col, idx) => (
+                                    <th key={idx} className="py-3 px-3 text-center whitespace-nowrap min-w-[90px] font-bold">{String(col)}</th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 font-mono">
+                            {matrixData.map((row, rIdx) => (
+                                <tr key={rIdx} className="hover:bg-slate-50/60 transition-colors">
+                                    <td className="py-2.5 px-4 font-bold text-slate-800 sticky left-0 bg-white hover:bg-slate-50 z-10 border-r border-slate-100 flex items-center justify-between">
+                                        <span>{row.source}</span>
+                                    </td>
+                                    <td className="py-2.5 px-2 text-center font-bold text-slate-500 bg-slate-50/50">{row.total}</td>
+                                    {columns.map((col, cIdx) => {
+                                        const count = Number(row[String(col)] || 0);
+                                        const pct = row.total > 0 ? ((count / row.total) * 100).toFixed(0) : 0;
+                                        return (
+                                            <td key={cIdx} className="p-1 text-center">
+                                                <div
+                                                    className={`py-2 px-1 rounded-xl transition-all cursor-default ${getHeatmapColor(count, maxCellVal)}`}
+                                                    title={`${row.source} reported ${count} times on ${col} (${pct}% of its coverage)`}
+                                                >
+                                                    <span className="text-xs">{count}</span>
+                                                    {count > 0 && <span className="block text-[9px] opacity-80">{pct}%</span>}
+                                                </div>
+                                            </td>
+                                        );
+                                    })}
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+                <div className="p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                    <div className="flex items-center space-x-2">
+                        <span>Coverage Intensity:</span>
+                        <div className="flex items-center space-x-1 font-mono">
+                            <span className="w-6 h-5 rounded-lg bg-slate-100 border border-slate-200 inline-block text-[10px] text-center text-slate-400">0</span>
+                            <span className="w-6 h-5 rounded-lg bg-orange-100 border border-orange-200 inline-block text-[10px] text-center text-orange-800">Low</span>
+                            <span className="w-6 h-5 rounded-lg bg-orange-300 border border-orange-400 inline-block text-[10px] text-center text-slate-900">Mid</span>
+                            <span className="w-6 h-5 rounded-lg bg-orange-500 border border-orange-600 inline-block text-[10px] text-center text-white font-bold">High</span>
+                        </div>
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-400">Hover over any cell to view exact article count and normalized percentage</span>
+                </div>
+            </div>
+
+            {bias4d && bias4d.sources && bias4d.sources.length > 0 && (
+                <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean space-y-4">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                        <div>
+                            <h3 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
+                                <Layers className="w-5 h-5 text-orange-500" />
+                                <span>Four-Dimensional Source Bias Scorecard</span>
+                            </h3>
+                            <p className="text-xs text-slate-500 mt-0.5">{bias4d.methodology_note}</p>
+                        </div>
+                        <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-600">
+                            Corpus Mean Sig: {bias4d.corpus_mean_significance}/5 ({bias4d.sources_evaluated} outlets ≥10 articles)
+                        </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left font-mono border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500">
+                                    <th className="py-2.5 px-3 font-bold text-slate-800">Source (n)</th>
+                                    <th className="py-2.5 px-3 text-center">4D Index</th>
+                                    <th className="py-2.5 px-3 text-center">Location Bias</th>
+                                    <th className="py-2.5 px-3 text-center">Significance (Δ)</th>
+                                    <th className="py-2.5 px-3 text-center">Attack Bias</th>
+                                    <th className="py-2.5 px-3 text-center">Industry Bias</th>
+                                    <th className="py-2.5 px-3 text-center">Uncertainty</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {bias4d.sources.slice(0, 15).map((s) => (
+                                    <tr key={s.source} className="hover:bg-slate-50/70">
+                                        <td className="py-2.5 px-3 font-bold text-slate-900">
+                                            {s.source} <span className="text-slate-400 font-normal">({s.article_count})</span>
+                                        </td>
+                                        <td className="py-2.5 px-3 text-center font-extrabold text-orange-600">{s.bias_index_4d}</td>
+                                        <td className="py-2.5 px-3 text-center">
+                                            <span className="font-bold text-slate-800">{s.location_bias.bias_score_0_100}</span>
+                                            <span className="block text-[10px] text-slate-400">{s.location_bias.top_category} ({s.location_bias.top_share_pct}%)</span>
+                                        </td>
+                                        <td className="py-2.5 px-3 text-center">
+                                            <span className="font-bold text-slate-800">{s.significance_bias.bias_score_0_100}</span>
+                                            <span className={`block text-[10px] ${s.significance_delta >= 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                                                μ={s.mean_significance} ({s.significance_delta >= 0 ? '+' : ''}{s.significance_delta})
+                                            </span>
+                                        </td>
+                                        <td className="py-2.5 px-3 text-center">
+                                            <span className="font-bold text-slate-800">{s.attack_type_bias.bias_score_0_100}</span>
+                                            <span className="block text-[10px] text-slate-400">{s.attack_type_bias.top_category} ({s.attack_type_bias.top_share_pct}%)</span>
+                                        </td>
+                                        <td className="py-2.5 px-3 text-center">
+                                            <span className="font-bold text-slate-800">{s.industry_bias.bias_score_0_100}</span>
+                                            <span className="block text-[10px] text-slate-400">{s.industry_bias.top_category} ({s.industry_bias.top_share_pct}%)</span>
+                                        </td>
+                                        <td className="py-2.5 px-3 text-center">
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                s.sparse_source ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                            }`}>
+                                                {s.sparse_source ? 'Sparse (n<20)' : 'Adequate'}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 };

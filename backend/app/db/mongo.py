@@ -1,9 +1,10 @@
-import os
 import json
 import logging
-from typing import List, Dict, Any, Optional
+from typing import Any, Dict, List, Optional
+
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
+
 from backend.app.config import settings
 
 logger = logging.getLogger("cyberbiaslens.db")

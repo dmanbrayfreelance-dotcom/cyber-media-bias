@@ -1,24 +1,39 @@
-from fastapi import APIRouter, HTTPException, Response, status
-from fastapi.responses import PlainTextResponse
-from typing import Dict, Any
-from datetime import datetime
+from datetime import datetime, timezone
+from typing import Optional
 
-from backend.app.db.mongo import db_manager
-from backend.app.services.stats_engine import StatsEngine
-from backend.app.services.enhancements import EnhancementsService
-from backend.app.models.schemas import AuditBriefResponse, RSSFeedIngestRequest, RSSFeedIngestResponse
-from backend.app.services.ingestion import IngestionService
-from backend.app.services.extractor import ExtractorService
+from fastapi import APIRouter, HTTPException, Query, Response, status
+
 from backend.app.config import settings
+from backend.app.db.mongo import db_manager
+from backend.app.models.schemas import (
+    AuditBriefResponse,
+    RSSFeedIngestRequest,
+    RSSFeedIngestResponse,
+)
+from backend.app.services.enhancements import EnhancementsService
+from backend.app.services.extractor import ExtractorService
 from backend.app.services.ingestion import IngestionError, IngestionService
+from backend.app.services.stats_engine import StatsEngine
 
 router = APIRouter(prefix="/recommendations", tags=["Balanced Recommendations & Reports"])
 
 @router.get("/balanced")
-async def get_balanced_recommendations(source: str = "CNN Tech"):
+async def get_balanced_recommendations(
+    source: str = "CNN Tech",
+    attack_type: Optional[str] = Query(default=None),
+    affected_industry: Optional[str] = Query(default=None),
+    query: Optional[str] = Query(default=None),
+):
     articles = db_manager.get_all_articles()
     source_entropies = StatsEngine.calculate_source_entropies(articles)
-    return EnhancementsService.recommend_balanced_sources(source, source_entropies)
+    return EnhancementsService.recommend_balanced_sources(
+        analyzed_source=source,
+        source_entropies=source_entropies,
+        articles=articles,
+        attack_type=attack_type,
+        affected_industry=affected_industry,
+        query_text=query,
+    )
 
 @router.get("/audit-brief", response_model=AuditBriefResponse)
 async def get_executive_audit_brief():
@@ -64,7 +79,7 @@ async def export_audit_json():
     return {
         "platform": "CyberBiasLens Pro",
         "methodology": "Quantitative Media Bias Assessment Framework",
-        "generated_at": datetime.now().isoformat() + "Z",
+        "generated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "total_articles": len(articles),
         "source_entropy_rankings": source_entropies,
         "narrative_blind_spots": blind_spots,

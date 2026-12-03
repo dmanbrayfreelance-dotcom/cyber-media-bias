@@ -1,5 +1,6 @@
 """Opt-in download and validation workflow for the public CyberNews workbooks."""
 from __future__ import annotations
+
 import argparse
 import hashlib
 import json

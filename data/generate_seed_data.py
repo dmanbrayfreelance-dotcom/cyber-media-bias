@@ -4,9 +4,9 @@ Generates realistic, statistically validated cybersecurity media coverage datase
 modeled on Fahim K. Sufi's IEEE TCSS (Dec 2025) paper.
 """
 import json
+import os
 import random
 from datetime import datetime, timedelta
-import os
 
 random.seed(42)
 
@@ -153,13 +153,13 @@ def generate_articles():
 
     # 2. General synthetic longitudinal articles across 2024-Q1 through 2025-Q4
     quarters = ["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4", "2025-Q1", "2025-Q2", "2025-Q3", "2025-Q4"]
-    
+
     # Specific source tendencies reflecting empirical paper observations:
     # - BBC/Reuters: Higher Shannon entropy across categories
     # - BleepingComputer/TheRegister: Concentrated on Ransomware & Zero-Day/Vulnerability
     # - Krebs: Concentrated on Finance & Banking / Data Breach / Insider
     # - Wired/CNN: Concentrated on APT / National security / High alarmism
-    
+
     q_start_dates = {
         "2024-Q1": datetime(2024, 1, 10),
         "2024-Q2": datetime(2024, 4, 10),
@@ -253,14 +253,14 @@ def generate_articles():
                         attack = source["bias_attack"]
                     else:
                         attack = random.choice(ATTACK_TYPES)
-                    
+
                     if source["domain"] == "krebsonsecurity.com":
                         industry = random.choice(["Finance & Banking", "Retail & E-Commerce", "Healthcare"])
                     elif source["domain"] == "securityweek.com":
                         industry = random.choice(["Energy & Critical Infrastructure", "Technology & Software", "Manufacturing"])
                     else:
                         industry = random.choice(INDUSTRIES)
-                    
+
                     region = random.choice(["North America", "Europe", "Asia-Pacific", "Global"])
 
                 country = random.choice(COUNTRIES.get(region, ["United States"]))
@@ -321,15 +321,15 @@ def generate_articles():
 
 if __name__ == "__main__":
     arts = generate_articles()
-    
+
     out_dir = os.path.dirname(os.path.abspath(__file__))
     processed_path = os.path.join(out_dir, "processed", "structured_cyber_events.json")
     raw_path = os.path.join(out_dir, "raw", "sample_articles.json")
-    
+
     with open(processed_path, "w", encoding="utf-8") as f:
         json.dump(arts, f, indent=2)
-        
+
     with open(raw_path, "w", encoding="utf-8") as f:
         json.dump(arts[:25], f, indent=2)
-        
+
     print(f"Generated {len(arts)} structured cybersecurity events at {processed_path}")

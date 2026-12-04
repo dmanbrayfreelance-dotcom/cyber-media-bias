@@ -68,8 +68,8 @@ export const RegionalNarrativeGap = () => {
             )}
 
             <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="min-w-0">
                         <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-bold font-mono uppercase tracking-wider mb-2">
                             <Languages className="w-3.5 h-3.5 text-orange-600" />
                             <span>Illustrative Cross-Lingual Reference Vignettes</span>
@@ -79,15 +79,15 @@ export const RegionalNarrativeGap = () => {
                             Illustrative curated vignettes comparing Western wire framing with regional reporting alongside the live multilingual NER + sentiment + translation pipeline below.
                         </p>
                     </div>
-                    <div className="flex items-center space-x-2">
-                        <span className="text-xs font-mono text-slate-500 font-bold">Select Vignette:</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0 lg:shrink-0">
+                        <span className="text-xs font-mono text-slate-500 font-bold shrink-0">Select Vignette:</span>
                         <select
                             value={selectedIncident.incident_id}
                             onChange={(e) => {
                                 const found = incidents.find((i) => i.incident_id === e.target.value);
                                 if (found) setSelectedIncident(found);
                             }}
-                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-800 focus:outline-none focus:border-orange-500"
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-800 focus:outline-none focus:border-orange-500 w-full sm:w-72 max-w-full min-w-0"
                         >
                             {incidents.map((inc) => (
                                 <option key={inc.incident_id} value={inc.incident_id}>{inc.title}</option>
@@ -116,7 +116,7 @@ export const RegionalNarrativeGap = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white border-2 border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
                     <div>
-                        <div className="flex items-center justify-between mb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold font-mono">
                                 <Globe2 className="w-3.5 h-3.5" /><span>Western Global Wire Perspective</span>
                             </span>
@@ -143,7 +143,7 @@ export const RegionalNarrativeGap = () => {
 
                 <div className="bg-white border-2 border-orange-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
                     <div>
-                        <div className="flex items-center justify-between mb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold font-mono">
                                 <Languages className="w-3.5 h-3.5" /><span>Regional / Local Native Perspective</span>
                             </span>

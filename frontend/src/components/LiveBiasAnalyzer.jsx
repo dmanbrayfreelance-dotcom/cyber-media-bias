@@ -124,7 +124,7 @@ export const LiveBiasAnalyzer = () => {
                 </div>
 
                 <div className="mt-6 space-y-4">
-                    <div className="flex items-center space-x-2 border-b border-slate-100 pb-3">
+                    <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-3">
                         <button
                             onClick={() => setInputType('text')}
                             className={`flex items-center space-x-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${inputType === 'text' ? 'bg-orange-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'}`}
@@ -295,37 +295,37 @@ export const LiveBiasAnalyzer = () => {
 
             {result && (
                 <div className="space-y-6 animate-fadeIn">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
-                            <div>
-                                <div className="flex items-center justify-between mb-3">
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between min-w-0">
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                                     <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">Classified Threat</span>
-                                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700">
+                                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-orange-700 shrink-0">
                                         {(result.attack_type_confidence * 100).toFixed(0)}% Confidence
                                     </span>
                                 </div>
-                                <div className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center space-x-2">
-                                    <Cpu className="w-6 h-6 text-orange-500" />
-                                    <span>{result.attack_type}</span>
+                                <div className="text-2xl font-extrabold text-slate-900 tracking-tight flex items-center space-x-2 min-w-0">
+                                    <Cpu className="w-6 h-6 text-orange-500 shrink-0" />
+                                    <span className="break-words">{result.attack_type}</span>
                                 </div>
                                 {result.ml_predicted_attack_type && (
-                                    <p className="text-[11px] font-mono text-slate-500 mt-1">
+                                    <p className="text-[11px] font-mono text-slate-500 mt-1 break-all">
                                         Source: <strong className="text-slate-800">{result.attack_type_source || 'trained_ml_multinomial_logreg'}</strong> ({((result.ml_confidence || 0) * 100).toFixed(0)}%)
                                     </p>
                                 )}
                                 {result.llm_attack_type && (
-                                    <p className="text-[10px] font-mono text-slate-400 mt-0.5">
+                                    <p className="text-[10px] font-mono text-slate-400 mt-0.5 break-words">
                                         Optional Qwen LLM: {result.llm_attack_type} / {result.llm_affected_industry || 'Unknown'}
                                     </p>
                                 )}
-                                <p className="text-xs text-slate-500 mt-2">
+                                <p className="text-xs text-slate-500 mt-2 break-words">
                                     Industry: <strong className="text-slate-800">{result.affected_industry}</strong>
                                     {result.affected_industry_source && (
-                                        <span className="ml-1 text-[10px] font-mono text-slate-400">[{result.affected_industry_source}]</span>
+                                        <span className="ml-1 text-[10px] font-mono text-slate-400 break-all">[{result.affected_industry_source}]</span>
                                     )}
                                 </p>
                                 {result.hybrid_disclosure && (
-                                    <p className="text-[10px] font-mono text-slate-400 mt-0.5 leading-snug">{result.hybrid_disclosure}</p>
+                                    <p className="text-[10px] font-mono text-slate-400 mt-0.5 leading-snug break-words">{result.hybrid_disclosure}</p>
                                 )}
                                 <p className="text-xs text-slate-500 mt-1">Region: <strong className="text-slate-800">{result.country} ({result.location})</strong></p>
                                 {result.ner_locations && result.ner_locations.length > 0 && (
@@ -339,17 +339,17 @@ export const LiveBiasAnalyzer = () => {
                                     </div>
                                 )}
                             </div>
-                            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
                                 <span className="text-slate-400">Source Domain:</span>
-                                <span className="font-mono text-orange-600 font-bold">{result.source_domain}</span>
+                                <span className="font-mono text-orange-600 font-bold break-all text-right">{result.source_domain}</span>
                             </div>
                         </div>
 
-                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
-                            <div>
-                                <div className="flex items-center justify-between mb-3">
+                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between min-w-0">
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                                     <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">Impact Significance</span>
-                                    <span className={`text-xs font-bold font-mono px-2.5 py-0.5 rounded-full border ${getSigBadge(result.significance_score)}`}>
+                                    <span className={`text-xs font-bold font-mono px-2.5 py-0.5 rounded-full border shrink-0 ${getSigBadge(result.significance_score)}`}>
                                         Score {result.significance_score} / 5
                                     </span>
                                 </div>
@@ -372,17 +372,17 @@ export const LiveBiasAnalyzer = () => {
                                     </p>
                                 )}
                             </div>
-                            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                                <span className="text-slate-400">CVEs Referenced:</span>
-                                <span className="font-mono font-bold text-slate-800">{result.cve_ids.length > 0 ? result.cve_ids.join(', ') : 'None referenced'}</span>
+                            <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="text-slate-400 shrink-0">CVEs Referenced:</span>
+                                <span className="font-mono font-bold text-slate-800 break-words text-right">{result.cve_ids.length > 0 ? result.cve_ids.join(', ') : 'None referenced'}</span>
                             </div>
                         </div>
 
-                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
-                            <div>
-                                <div className="flex items-center justify-between mb-3">
-                                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">SSTI Framing & Sentiment</span>
-                                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border ${
+                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between min-w-0">
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-slate-400">SSTI Framing &amp; Sentiment</span>
+                                    <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${
                                         result.framing === 'Sensational/Alarmist'
                                             ? 'bg-rose-50 text-rose-700 border-rose-200'
                                             : result.framing === 'Technical/Substantive'
@@ -441,19 +441,19 @@ export const LiveBiasAnalyzer = () => {
                     )}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean">
-                            <div className="flex items-center justify-between mb-4">
+                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                                 <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
-                                    <BarChart2 className="w-4 h-4 text-orange-500" />
+                                    <BarChart2 className="w-4 h-4 text-orange-500 shrink-0" />
                                     <span>Sensationalism vs Technical Substance Plane</span>
                                 </h3>
                                 <span className="text-xs text-slate-400 font-mono font-bold">X: Alarmist | Y: Technical</span>
                             </div>
                             <div className="relative w-full h-64 bg-slate-50 border border-slate-200 rounded-2xl p-2 overflow-hidden shadow-inner">
-                                <div className="absolute top-2 left-3 text-[10px] font-mono font-extrabold text-emerald-600 uppercase">Dry Cyber Intel (High Tech, Low Alarm)</div>
-                                <div className="absolute top-2 right-3 text-[10px] font-mono font-extrabold text-orange-600 uppercase text-right">Balanced Threat Intel (High Tech & Context)</div>
-                                <div className="absolute bottom-2 left-3 text-[10px] font-mono font-bold text-slate-400 uppercase">Surface Fluff</div>
-                                <div className="absolute bottom-2 right-3 text-[10px] font-mono font-extrabold text-rose-500 uppercase text-right">Clickbait Alarmism (Low Tech, High Hype)</div>
+                                <div className="absolute top-2 left-3 max-w-[44%] leading-tight text-[10px] font-mono font-extrabold text-emerald-600 uppercase">Dry Cyber Intel (High Tech, Low Alarm)</div>
+                                <div className="absolute top-2 right-3 max-w-[44%] leading-tight text-[10px] font-mono font-extrabold text-orange-600 uppercase text-right">Balanced Threat Intel (High Tech &amp; Context)</div>
+                                <div className="absolute bottom-2 left-3 max-w-[44%] leading-tight text-[10px] font-mono font-bold text-slate-400 uppercase">Surface Fluff</div>
+                                <div className="absolute bottom-2 right-3 max-w-[44%] leading-tight text-[10px] font-mono font-extrabold text-rose-500 uppercase text-right">Clickbait Alarmism (Low Tech, High Hype)</div>
                                 <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-300 border-r border-dashed border-slate-300" />
                                 <div className="absolute top-1/2 left-0 right-0 h-px bg-slate-300 border-b border-dashed border-slate-300" />
                                 <div
@@ -511,19 +511,19 @@ export const LiveBiasAnalyzer = () => {
                     </div>
 
                     <div className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                            <span className="font-mono font-bold text-slate-800">
+                        <div className="min-w-0">
+                            <span className="font-mono font-bold text-slate-800 break-words">
                                 LLM: {result.inference_provider}{result.inference_model ? ` (${result.inference_model})` : ''} • NER: {result.ner_provider}{result.ner_model ? ` (${result.ner_model})` : ''} • Sentiment: {result.sentiment_method}
                             </span>
-                            <p className="text-[11px] text-slate-500 mt-0.5">{result.inference_disclosure} {result.scoring_disclosure}</p>
+                            <p className="text-[11px] text-slate-500 mt-0.5 break-words">{result.inference_disclosure} {result.scoring_disclosure}</p>
                         </div>
-                        <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 shrink-0">{result.explanation_method || 'shap.LinearExplainer'}</span>
+                        <span className="font-mono text-[11px] px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 self-start sm:self-auto shrink-0">{result.explanation_method || 'shap.LinearExplainer'}</span>
                     </div>
 
                     <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean">
-                        <div className="flex items-center justify-between mb-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                             <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
-                                <Layers className="w-4 h-4 text-orange-500" />
+                                <Layers className="w-4 h-4 text-orange-500 shrink-0" />
                                 <span>SHAP Feature Attributions ({result.explanation_method || 'shap.LinearExplainer'})</span>
                             </h3>
                             <span className="text-xs font-mono text-slate-400">Trained Multinomial LogReg</span>
@@ -533,9 +533,9 @@ export const LiveBiasAnalyzer = () => {
                         </p>
                         <div className="space-y-2">
                             {result.shap_attributions.map((attr, idx) => (
-                                <div key={idx} className="flex items-center text-xs font-mono">
-                                    <span className="w-28 text-slate-800 font-bold truncate">{attr.feature}</span>
-                                    <div className="flex-1 mx-3 bg-slate-100 rounded-full h-2.5 overflow-hidden flex items-center">
+                                <div key={idx} className="flex items-center text-xs font-mono min-w-0">
+                                    <span className="w-20 sm:w-28 shrink-0 text-slate-800 font-bold truncate">{attr.feature}</span>
+                                    <div className="flex-1 min-w-0 mx-2 sm:mx-3 bg-slate-100 rounded-full h-2.5 overflow-hidden flex items-center">
                                         <div
                                             className={`h-full rounded-full transition-all duration-500 ${
                                                 attr.weight < 0 ? 'bg-rose-500' : attr.category.includes('Technical') ? 'bg-emerald-500' : 'bg-orange-500'
@@ -543,8 +543,8 @@ export const LiveBiasAnalyzer = () => {
                                             style={{ width: `${Math.min(100, Math.max(12, Math.abs(attr.weight) * 90))}%` }}
                                         />
                                     </div>
-                                    <span className="w-16 text-right font-bold text-slate-600">{attr.weight > 0 ? `+${attr.weight}` : attr.weight}</span>
-                                    <span className="w-40 text-right text-[11px] text-slate-400 truncate ml-2">{attr.category}</span>
+                                    <span className="w-12 sm:w-16 shrink-0 text-right font-bold text-slate-600">{attr.weight > 0 ? `+${attr.weight}` : attr.weight}</span>
+                                    <span className="hidden sm:block sm:w-40 shrink-0 text-right text-[11px] text-slate-400 truncate ml-2">{attr.category}</span>
                                 </div>
                             ))}
                         </div>

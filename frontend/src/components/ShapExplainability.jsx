@@ -102,9 +102,9 @@ export const ShapExplainability = () => {
                                 }`}
                             >
                                 <div>
-                                    <div className="flex items-center justify-between mb-2">
-                                        <span className="text-xs font-mono font-bold text-slate-800 line-clamp-2">{name}</span>
-                                        {isProposed && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-orange-500 text-white">Proposed</span>}
+                                    <div className="flex items-center justify-between gap-2 mb-2">
+                                        <span className="text-xs font-mono font-bold text-slate-800 line-clamp-2 min-w-0">{name}</span>
+                                        {isProposed && <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-orange-500 text-white shrink-0">Proposed</span>}
                                     </div>
                                     <div className="text-2xl font-extrabold font-mono text-orange-600 my-2">
                                         {(m.f1_macro * 100).toFixed(1)}% <span className="text-xs text-slate-400">Macro F1</span>
@@ -200,16 +200,16 @@ export const ShapExplainability = () => {
                         const val = hasShap ? feat.mean_abs_shap : feat.weight;
                         const barWidth = hasShap ? Math.min(100, Math.max(15, val * 1800)) : Math.min(100, Math.max(20, val * 35));
                         return (
-                            <div key={i} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between text-xs font-mono">
-                                <div className="flex items-center space-x-2 truncate">
-                                    <span className="text-slate-400">#{i + 1}</span>
-                                    <span className="text-slate-900 font-bold">"{label}"</span>
+                            <div key={i} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs font-mono min-w-0">
+                                <div className="flex items-center space-x-2 min-w-0 flex-1">
+                                    <span className="text-slate-400 shrink-0">#{i + 1}</span>
+                                    <span className="text-slate-900 font-bold truncate">"{label}"</span>
                                 </div>
-                                <div className="flex items-center space-x-2">
-                                    <div className="w-24 bg-slate-200 rounded-full h-2 overflow-hidden flex">
+                                <div className="flex items-center space-x-2 shrink-0">
+                                    <div className="w-16 sm:w-24 bg-slate-200 rounded-full h-2 overflow-hidden flex">
                                         <div className="bg-orange-500 h-full rounded-full" style={{ width: `${barWidth}%` }} />
                                     </div>
-                                    <span className="text-orange-600 font-bold w-16 text-right">{hasShap ? val.toFixed(4) : `+${val}`}</span>
+                                    <span className="text-orange-600 font-bold w-14 sm:w-16 text-right">{hasShap ? val.toFixed(4) : `+${val}`}</span>
                                 </div>
                             </div>
                         );

@@ -4,18 +4,18 @@ import { Compass, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 export const BalancedSourcePanel = ({ analyzedSource, sourceCategory, recommendations }) => {
     return (
         <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean">
-            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-                <div className="flex items-center space-x-2.5">
-                    <div className="p-2.5 bg-emerald-50 rounded-2xl text-emerald-600 border border-emerald-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 border-b border-slate-100 pb-3">
+                <div className="flex items-center space-x-2.5 min-w-0">
+                    <div className="p-2.5 bg-emerald-50 rounded-2xl text-emerald-600 border border-emerald-200 shrink-0">
                         <Compass className="w-5 h-5" />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                         <h3 className="text-base font-extrabold text-slate-900">Incident-Relevant Balanced Source Recommendations</h3>
                         <p className="text-xs text-slate-500">Ranked by topical relevance to this incident, Shannon coverage diversity, and corpus sample size</p>
                     </div>
                 </div>
                 {sourceCategory && (
-                    <span className="text-xs px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-mono font-bold">
+                    <span className="text-xs px-3 py-1 rounded-full bg-slate-100 text-slate-700 font-mono font-bold self-start sm:self-auto shrink-0">
                         Origin: {sourceCategory.split('(')[0]}
                     </span>
                 )}
@@ -30,12 +30,12 @@ export const BalancedSourcePanel = ({ analyzedSource, sourceCategory, recommenda
                     {recommendations.map((rec, idx) => (
                         <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 hover:border-orange-200 hover:bg-orange-50/20 transition-all flex flex-col justify-between">
                             <div>
-                                <div className="flex items-center justify-between mb-1.5">
-                                    <span className="font-extrabold text-sm text-slate-900 font-mono flex items-center space-x-1.5">
-                                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                                        <span>{rec.source}</span>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <span className="font-extrabold text-sm text-slate-900 font-mono flex items-center space-x-1.5 min-w-0">
+                                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                                        <span className="truncate">{rec.source}</span>
                                     </span>
-                                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
                                         H_norm: {(rec.composite_entropy * 100).toFixed(0)}%
                                     </span>
                                 </div>

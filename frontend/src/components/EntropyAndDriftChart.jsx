@@ -76,12 +76,12 @@ export const EntropyAndDriftChart = () => {
                                 selectedSource === s.source ? 'bg-orange-50/40 border-orange-400 shadow-md shadow-orange-500/10' : 'bg-white border-slate-200/80 hover:border-orange-200 hover:bg-slate-50'
                             }`}
                         >
-                            <div className="flex items-center justify-between mb-2">
-                                <span className="font-extrabold text-sm text-slate-900 font-mono flex items-center space-x-2">
-                                    <span className="text-xs text-slate-400 font-mono">#{idx + 1}</span>
-                                    <span>{s.source}</span>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                                <span className="font-extrabold text-sm text-slate-900 font-mono flex items-center space-x-2 min-w-0">
+                                    <span className="text-xs text-slate-400 font-mono shrink-0">#{idx + 1}</span>
+                                    <span className="truncate">{s.source}</span>
                                 </span>
-                                <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full ${
+                                <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
                                     s.composite_normalized_entropy >= 0.70
                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                         : s.composite_normalized_entropy >= 0.50
@@ -170,41 +170,45 @@ export const EntropyAndDriftChart = () => {
                     </div>
                 )}
 
-                <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100">
+                <div className="bg-slate-50 p-4 sm:p-6 rounded-2xl border border-slate-100">
                     <h4 className="text-xs font-mono uppercase tracking-wider font-bold text-slate-500 mb-3 flex items-center space-x-1.5">
-                        <Calendar className="w-4 h-4 text-orange-500" />
+                        <Calendar className="w-4 h-4 text-orange-500 shrink-0" />
                         <span>Quarterly Threat Prevalence Trends (Full Corpus)</span>
                     </h4>
-                    <div className="space-y-2.5">
-                        {['Phishing', 'Zero-Day', 'Malware', 'APT', 'Ransomware'].map((att) => {
-                            const counts = drift.attack_trends[att] || [];
-                            const maxVal = Math.max(...counts, 1);
-                            return (
-                                <div key={att} className="flex items-center text-xs">
-                                    <span className="w-24 font-mono text-slate-800 font-bold truncate">{att}</span>
-                                    <div className="flex-1 grid gap-1.5 mx-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, drift.quarters.length)}, minmax(0, 1fr))` }}>
-                                        {counts.map((val, idx) => (
-                                            <div key={idx} className="flex flex-col items-center">
-                                                <div className="w-full bg-slate-200/80 h-7 rounded-lg flex items-end overflow-hidden p-0.5">
-                                                    <div
-                                                        className={`w-full rounded-md transition-all ${
-                                                            att === 'Ransomware' ? 'bg-rose-500' : att === 'Phishing' ? 'bg-orange-500' : att === 'Zero-Day' ? 'bg-amber-500' : 'bg-emerald-500'
-                                                        }`}
-                                                        style={{ height: `${Math.max(20, (val / maxVal) * 100)}%` }}
-                                                    />
-                                                </div>
-                                                <span className="text-[9px] font-mono text-slate-500 font-bold mt-0.5">{val}</span>
+                    <div className="overflow-x-auto">
+                        <div className="min-w-[400px]">
+                            <div className="space-y-2.5">
+                                {['Phishing', 'Zero-Day', 'Malware', 'APT', 'Ransomware'].map((att) => {
+                                    const counts = drift.attack_trends[att] || [];
+                                    const maxVal = Math.max(...counts, 1);
+                                    return (
+                                        <div key={att} className="flex items-center text-xs">
+                                            <span className="w-24 shrink-0 font-mono text-slate-800 font-bold truncate">{att}</span>
+                                            <div className="flex-1 grid gap-1.5 mx-3" style={{ gridTemplateColumns: `repeat(${Math.max(1, drift.quarters.length)}, minmax(0, 1fr))` }}>
+                                                {counts.map((val, idx) => (
+                                                    <div key={idx} className="flex flex-col items-center">
+                                                        <div className="w-full bg-slate-200/80 h-7 rounded-lg flex items-end overflow-hidden p-0.5">
+                                                            <div
+                                                                className={`w-full rounded-md transition-all ${
+                                                                    att === 'Ransomware' ? 'bg-rose-500' : att === 'Phishing' ? 'bg-orange-500' : att === 'Zero-Day' ? 'bg-amber-500' : 'bg-emerald-500'
+                                                                }`}
+                                                                style={{ height: `${Math.max(20, (val / maxVal) * 100)}%` }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-[9px] font-mono text-slate-500 font-bold mt-0.5">{val}</span>
+                                                    </div>
+                                                ))}
                                             </div>
-                                        ))}
-                                    </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-2 border-t border-slate-200 mt-3 font-bold">
+                                <span className="w-24 shrink-0">Threat / Quarter</span>
+                                <div className="flex-1 grid gap-1.5 mx-3 text-center" style={{ gridTemplateColumns: `repeat(${Math.max(1, drift.quarters.length)}, minmax(0, 1fr))` }}>
+                                    {drift.quarters.map((q) => <span key={q} className="whitespace-nowrap">{q}</span>)}
                                 </div>
-                            );
-                        })}
-                    </div>
-                    <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 pt-2 border-t border-slate-200 mt-3 font-bold">
-                        <span className="w-24">Threat / Quarter</span>
-                        <div className="flex-1 grid gap-1.5 mx-3 text-center" style={{ gridTemplateColumns: `repeat(${Math.max(1, drift.quarters.length)}, minmax(0, 1fr))` }}>
-                            {drift.quarters.map((q) => <span key={q}>{q}</span>)}
+                            </div>
                         </div>
                     </div>
                 </div>

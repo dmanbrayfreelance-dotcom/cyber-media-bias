@@ -119,11 +119,11 @@ export const BiasHeatmaps = () => {
 
             {currentChi && (
                 <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="flex items-start space-x-3">
-                        <div className={`p-2.5 rounded-2xl mt-0.5 ${currentChi.reject_null ? 'bg-orange-50 text-orange-600 border border-orange-200' : 'bg-slate-100 text-slate-500'}`}>
+                    <div className="flex items-start space-x-3 min-w-0">
+                        <div className={`p-2.5 rounded-2xl mt-0.5 shrink-0 ${currentChi.reject_null ? 'bg-orange-50 text-orange-600 border border-orange-200' : 'bg-slate-100 text-slate-500'}`}>
                             <BarChart className="w-5 h-5" />
                         </div>
-                        <div>
+                        <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-sm font-extrabold text-slate-900 font-mono">Chi-Square Test of Independence (χ²)</span>
                                 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono ${
@@ -144,9 +144,9 @@ export const BiasHeatmaps = () => {
                                     </span>
                                 )}
                             </div>
-                            <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed">{currentChi.interpretation}</p>
+                            <p className="text-xs text-slate-600 mt-1 max-w-2xl leading-relaxed break-words">{currentChi.interpretation}</p>
                             {currentChi.collapsed_diagnostics && (
-                                <p className="text-[11px] font-mono text-slate-500 mt-1">
+                                <p className="text-[11px] font-mono text-slate-500 mt-1 break-words">
                                     Collapsed sparse-category diagnostic: χ²={currentChi.collapsed_diagnostics.chi2_statistic}, p={currentChi.collapsed_diagnostics.p_value.toExponential(2)}, Cramér's V={currentChi.collapsed_diagnostics.cramers_v}, cells&lt;5={currentChi.collapsed_diagnostics.expected_cells_below_five}/{currentChi.collapsed_diagnostics.expected_cells_total}
                                 </p>
                             )}
@@ -176,18 +176,18 @@ export const BiasHeatmaps = () => {
                     <table className="w-full text-xs text-left border-collapse">
                         <thead>
                             <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-mono">
-                                <th className="py-3 px-4 font-bold text-slate-900 sticky left-0 bg-slate-50 z-10 w-44">News Source</th>
-                                <th className="py-3 px-2 text-center text-slate-400">Total</th>
+                                <th className="py-2.5 px-3 font-bold text-slate-900 sticky left-0 bg-slate-50 z-10 min-w-[140px] w-40">News Source</th>
+                                <th className="py-2.5 px-2 text-center text-slate-400 whitespace-nowrap">Total</th>
                                 {columns.map((col, idx) => (
-                                    <th key={idx} className="py-3 px-3 text-center whitespace-nowrap min-w-[90px] font-bold">{String(col)}</th>
+                                    <th key={idx} className="py-2.5 px-1.5 text-center whitespace-normal break-words leading-tight min-w-[72px] max-w-[110px] text-[11px] font-bold">{String(col)}</th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 font-mono">
                             {matrixData.map((row, rIdx) => (
                                 <tr key={rIdx} className="hover:bg-slate-50/60 transition-colors">
-                                    <td className="py-2.5 px-4 font-bold text-slate-800 sticky left-0 bg-white hover:bg-slate-50 z-10 border-r border-slate-100 flex items-center justify-between">
-                                        <span>{row.source}</span>
+                                    <td className="py-2.5 px-3 font-bold text-slate-800 sticky left-0 bg-white hover:bg-slate-50 z-10 border-r border-slate-100 whitespace-nowrap">
+                                        {row.source}
                                     </td>
                                     <td className="py-2.5 px-2 text-center font-bold text-slate-500 bg-slate-50/50">{row.total}</td>
                                     {columns.map((col, cIdx) => {
@@ -234,7 +234,7 @@ export const BiasHeatmaps = () => {
                             </h3>
                             <p className="text-xs text-slate-500 mt-0.5">{bias4d.methodology_note}</p>
                         </div>
-                        <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-600">
+                        <span className="text-xs font-mono font-bold px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-600 self-start md:self-auto shrink-0">
                             Corpus Mean Sig: {bias4d.corpus_mean_significance}/5 ({bias4d.sources_evaluated} outlets ≥10 articles)
                         </span>
                     </div>

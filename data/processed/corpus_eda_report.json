@@ -1,7 +1,8 @@
 {
   "raw_count": 9314,
-  "normalized_count": 8947,
-  "duplicates_removed": 367,
+  "normalized_count": 9311,
+  "exact_duplicates_removed": 3,
+  "unique_articles": 8947,
   "unique_sources": 143,
   "unique_source_domains": 144,
   "missing_required_fields": {
@@ -19,70 +20,70 @@
     "significance_score": 0
   },
   "significance_distribution": {
-    "1": 219,
-    "2": 1031,
-    "3": 4101,
-    "4": 3494,
-    "5": 102
+    "1": 234,
+    "2": 1058,
+    "3": 4259,
+    "4": 3649,
+    "5": 111
   },
   "quarters": {
-    "2023-Q4": 1575,
-    "2024-Q1": 1644,
-    "2024-Q2": 1987,
-    "2024-Q3": 2320,
-    "2024-Q4": 1421
+    "2023-Q4": 1614,
+    "2024-Q1": 1712,
+    "2024-Q2": 2057,
+    "2024-Q3": 2482,
+    "2024-Q4": 1446
   },
   "attack_type_counts": {
-    "Phishing": 1924,
-    "Zero-Day": 1346,
-    "Unspecified": 1285,
-    "Malware": 1216,
-    "APT": 1198,
-    "Insider Threat": 685,
-    "Supply Chain": 535,
-    "DDoS": 350,
-    "Ransomware": 237,
-    "Vulnerability": 146,
-    "Data Breach": 25
+    "Phishing": 2048,
+    "Zero-Day": 1357,
+    "Unspecified": 1312,
+    "APT": 1283,
+    "Malware": 1238,
+    "Insider Threat": 703,
+    "Supply Chain": 554,
+    "DDoS": 392,
+    "Ransomware": 247,
+    "Vulnerability": 151,
+    "Data Breach": 26
   },
   "industry_counts": {
-    "Technology & Software": 4627,
-    "Government & Defense": 1914,
-    "Finance & Banking": 769,
-    "Healthcare": 344,
-    "Energy & Critical Infrastructure": 301,
-    "Manufacturing": 211,
-    "Retail & E-Commerce": 208,
-    "Transportation & Logistics": 178,
-    "Media & Entertainment": 169,
-    "Education": 146,
+    "Technology & Software": 4797,
+    "Government & Defense": 2009,
+    "Finance & Banking": 808,
+    "Healthcare": 359,
+    "Energy & Critical Infrastructure": 308,
+    "Manufacturing": 213,
+    "Retail & E-Commerce": 211,
+    "Transportation & Logistics": 198,
+    "Media & Entertainment": 175,
+    "Education": 153,
     "Other / Unspecified": 80
   },
   "region_counts": {
-    "Global": 4403,
-    "North America": 1990,
-    "Asia-Pacific": 1222,
-    "Europe": 1014,
-    "Middle East": 250,
-    "Africa": 45,
+    "Global": 4517,
+    "North America": 2064,
+    "Asia-Pacific": 1272,
+    "Europe": 1111,
+    "Middle East": 264,
+    "Africa": 60,
     "Latin America": 23
   },
   "top_15_sources": [
     [
       "SecurityWeek",
-      1712
+      1723
     ],
     [
       "The Hacker News",
-      1318
+      1319
     ],
     [
       "Dark Reading",
-      1295
+      1296
     ],
     [
       "Benzinga",
-      477
+      480
     ],
     [
       "Cybersecurity Dive",
@@ -90,85 +91,85 @@
     ],
     [
       "Daily Mail",
-      323
+      370
     ],
     [
       "MSN",
-      312
-    ],
-    [
-      "NDTV",
-      277
+      313
     ],
     [
       "The Guardian",
-      267
+      307
+    ],
+    [
+      "NDTV",
+      299
+    ],
+    [
+      "The Stack",
+      252
     ],
     [
       "Nextgov/FCW",
       248
     ],
     [
-      "The Stack",
-      244
-    ],
-    [
       "Times of India",
-      240
+      243
     ],
     [
       "The Wall Street Journal",
-      198
+      223
     ],
     [
       "Fox News",
-      187
+      190
     ],
     [
       "CNBC",
-      135
+      161
     ]
   ],
   "top_15_countries": [
     [
       "Global",
-      4295
+      4400
     ],
     [
       "United States",
-      972
+      1011
     ],
     [
       "USA",
-      795
+      814
     ],
     [
       "United Kingdom",
-      403
+      441
     ],
     [
       "India",
-      395
+      408
     ],
     [
       "China",
-      348
+      362
     ],
     [
       "Russia",
-      193
+      200
     ],
     [
       "Australia",
-      176
+      189
     ],
     [
       "Iran",
-      142
+      152
     ],
     [
       "Multiple",
-      111
+      118
     ],
     [
       "North Korea",
@@ -176,19 +177,19 @@
     ],
     [
       "Ukraine",
-      74
+      75
     ],
     [
       "UK",
-      65
+      75
+    ],
+    [
+      "France",
+      71
     ],
     [
       "Canada",
-      62
-    ],
-    [
-      "Israel",
-      56
+      63
     ]
   ],
   "sample_raw_attack_labels": [
@@ -202,7 +203,7 @@
     ],
     [
       "Advanced Persistent Threats (APTs)",
-      1279
+      1276
     ],
     [
       "Malware",
@@ -260,7 +261,7 @@
     ],
     [
       "Government and Public Administration",
-      2007
+      2004
     ],
     [
       "Financial Services",

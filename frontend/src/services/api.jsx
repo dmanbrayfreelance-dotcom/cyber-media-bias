@@ -75,6 +75,26 @@ export const api = {
             throw new Error('Failed to fetch ML benchmark metrics');
         return res.json();
     },
+    async getReportingTendency() {
+        const res = await fetch(`${API_BASE}/analytics/reporting-tendency`);
+        if (!res.ok)
+            throw new Error('Failed to fetch reporting-tendency model');
+        return res.json();
+    },
+    async explainReportingTendency(sourceDomain, location, significance) {
+        const q = new URLSearchParams({ source_domain: sourceDomain, location, significance: String(significance) });
+        const res = await fetch(`${API_BASE}/analytics/reporting-tendency/explain?${q.toString()}`);
+        if (!res.ok)
+            throw new Error('Failed to explain reporting tendency');
+        return res.json();
+    },
+    async getIncidentMatches(params) {
+        const q = new URLSearchParams(params);
+        const res = await fetch(`${API_BASE}/recommendations/incident-matches?${q.toString()}`);
+        if (!res.ok)
+            throw new Error('Failed to fetch incident matches');
+        return res.json();
+    },
     async getBlindSpots() {
         const res = await fetch(`${API_BASE}/analytics/blind-spots`);
         if (!res.ok)

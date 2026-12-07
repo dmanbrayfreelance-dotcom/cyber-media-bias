@@ -144,7 +144,7 @@ async def verify_browser_flows() -> Dict[str, Any]:
 
         async with CDPClient(ws_url) as cdp:
             await cdp.wait_for_text("Cybersecurity Media Bias & Distortion Analytics", timeout_s=20.0)
-            await cdp.wait_for_text("8,947", timeout_s=15.0)
+            await cdp.wait_for_text("9,311", timeout_s=15.0)
             await cdp.wait_for_text("Four-Dimensional Source Bias Scorecard", timeout_s=15.0)
 
             # Interactive control 1: switch heatmap tab to Affected Industry
@@ -162,7 +162,7 @@ async def verify_browser_flows() -> Dict[str, Any]:
                 ("Convergence", "Cross-Source Story Convergence"),
                 ("Echo Chamber", "Echo-Chamber & Cross-Source Consensus Index"),
                 ("Alerts & RSS", "Live RSS Cybersecurity Feed Harvester"),
-                ("Regional Gaps", "Multi-Language & Regional Narrative Gap Analyzer"),
+                ("Regional Gaps", "Regional Narrative Gap Analyzer"),
                 ("Bayesian", "Bayesian Prior Simulator"),
                 ("Audit Brief", "Executive Media Bias Audit Brief"),
                 ("Methodology", "Computational Method for Quantification"),
@@ -199,9 +199,11 @@ async def verify_browser_flows() -> Dict[str, Any]:
             await cdp.eval_js(
                 "Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Run Bias Analysis')).click()"
             )
-            await cdp.wait_for_text("SHAP Feature Attributions", timeout_s=45.0)
+            await cdp.wait_for_text("SHAP: Headline Classification", timeout_s=45.0)
             analyzer_text = await cdp.eval_js("document.body.innerText")
-            assert "Incident-Relevant Balanced Source Recommendations" in analyzer_text
+            assert "SHAP: Predicted Reporting Tendency" in analyzer_text
+            assert "Alternative Sources for the Same Incident" in analyzer_text
+            assert "Diversity-Ranked Balanced Outlets" in analyzer_text
 
             await cdp.eval_js(
                 "Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Social Post')).click()"

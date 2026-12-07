@@ -98,9 +98,11 @@ async def test_credibility_matrix_and_regional_gaps():
     assert "technical_depth" in r_matrix[0]
 
     r_gaps = await get_regional_narrative_gaps()
-    assert len(r_gaps) >= 4
-    assert r_gaps[0]["western_coverage"]["outlet"] is not None
-    assert r_gaps[0]["regional_coverage"]["language"] in ["zh", "ru", "es", "de"]
+    # Dataset-derived (no hardcoded vignettes): incidents covered by outlets from >= 2 home regions.
+    assert r_gaps["incidents_compared"] >= 1
+    first = r_gaps["incidents"][0]
+    assert len(first["outlet_regions"]) >= 2
+    assert 0.0 <= first["narrative_gap_score"] <= 100.0
 
     r_brief = await get_executive_audit_brief()
     assert r_brief["brief_id"] is not None

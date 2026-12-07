@@ -10,6 +10,7 @@ from backend.app.routes.analytics import router as analytics_router
 from backend.app.routes.analyze import router as analyze_router
 from backend.app.routes.recommendations import router as recommendations_router
 from backend.app.services.ml_classifier import ml_service
+from backend.app.services.reporting_tendency import reporting_tendency_service
 from backend.app.services.scoring_service import scoring_service
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -25,6 +26,7 @@ async def lifespan(app: FastAPI):
         ml_service.load_or_train(articles)
         ml_service.load_or_train_industry(articles)
         scoring_service.load_or_train_significance(articles)
+        reporting_tendency_service.load_or_train(articles)
         logger.info("ML Classifiers and significance regression ready.")
     yield
     # Shutdown

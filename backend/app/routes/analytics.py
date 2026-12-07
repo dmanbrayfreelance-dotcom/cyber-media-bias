@@ -1,6 +1,6 @@
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Query
 
 from backend.app.db.mongo import db_manager
 from backend.app.models.schemas import (
@@ -14,14 +14,15 @@ from backend.app.models.schemas import (
     LongitudinalDriftResponse,
     MLBenchmarkResponse,
     NarrativeBlindSpotItem,
-    RegionalNarrativeGapIncident,
     ShannonEntropyItem,
     SourceCredibilityQuadrantItem,
     StoryClusterView,
 )
 from backend.app.services.enhancements import EnhancementsService
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
+from backend.app.services.incident_matcher import incident_matcher
 from backend.app.services.ml_classifier import ml_service
+from backend.app.services.reporting_tendency import reporting_tendency_service
 from backend.app.services.stats_engine import StatsEngine
 
 router = APIRouter(prefix="/analytics", tags=["Statistical & ML Analytics"])
@@ -66,6 +67,33 @@ async def simulate_bayesian_update(req: BayesianSimulateRequest):
         custom_priors=req.custom_priors,
         simulated_articles=req.simulated_articles
     )
+
+@router.get("/reporting-tendency")
+async def get_reporting_tendency_model():
+    """Paper-aligned MLR (source + location + significance -> attack type) with LR/NB baselines."""
+    if not reporting_tendency_service.is_trained:
+        raise HTTPException(status_code=503, detail="Reporting-tendency model is not trained yet.")
+    articles = db_manager.get_all_articles()
+    return {
+        "manifest": reporting_tendency_service.manifest,
+        "top_coefficients": reporting_tendency_service.top_coefficients(per_class=3),
+        "source_tendencies": reporting_tendency_service.source_tendencies(articles, top_n=12),
+        "disclaimer": "SHAP and coefficients describe model behaviour; they are not proof that an outlet is biased.",
+    }
+
+
+@router.get("/reporting-tendency/explain")
+async def explain_reporting_tendency(
+    source_domain: str = Query(..., min_length=3, max_length=255),
+    location: str = Query("Global", max_length=64),
+    significance: int = Query(3, ge=0, le=5),
+    target_class: Optional[str] = Query(None, max_length=64),
+):
+    """Genuine SHAP explanation of the paper-aligned MLR prediction for one (source, location, significance)."""
+    if not reporting_tendency_service.is_trained:
+        raise HTTPException(status_code=503, detail="Reporting-tendency model is not trained yet.")
+    return reporting_tendency_service.explain(source_domain.strip().lower().removeprefix("www."), location, significance, target_class)
+
 
 @router.get("/ml-benchmark", response_model=MLBenchmarkResponse)
 async def get_ml_benchmarks():
@@ -118,13 +146,11 @@ async def get_credibility_matrix():
     entropies = StatsEngine.calculate_source_entropies(articles)
     return EnhancementsService.compute_credibility_matrix(articles, entropies)
 
-@router.get("/regional-gaps", response_model=List[RegionalNarrativeGapIncident])
+@router.get("/regional-gaps")
 async def get_regional_narrative_gaps():
-    """
-    Illustrative Cross-Lingual Case-Study Vignettes (reference examples).
-    """
-    return EnhancementsService.get_regional_narrative_gaps()
-
+    """Dataset-derived regional narrative gaps: the same incident covered by outlets from different home regions."""
+    articles = db_manager.get_all_articles()
+    return incident_matcher.regional_gap_summary(articles)
 
 @router.get("/regional-corpus")
 async def get_corpus_regional_summary():

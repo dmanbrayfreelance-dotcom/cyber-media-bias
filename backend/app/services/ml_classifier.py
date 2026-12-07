@@ -16,7 +16,6 @@ from sklearn.metrics import (
     confusion_matrix,
     precision_recall_fscore_support,
 )
-from sklearn.model_selection import train_test_split
 from sklearn.multiclass import OneVsRestClassifier
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
@@ -24,6 +23,25 @@ from sklearn.pipeline import Pipeline
 from backend.app.config import settings
 
 logger = logging.getLogger("cyberbiaslens.ml")
+
+def article_group_split(groups: List[str], seed: int = 42) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """70/15/15 train/validation/test split at ARTICLE level.
+
+    Several events can come from one article (same ``article_key``); all of them are kept
+    in the same partition so no article appears in both training and evaluation data.
+    """
+    from sklearn.model_selection import GroupShuffleSplit
+
+    idx = np.arange(len(groups))
+    g = np.asarray(groups)
+    tr, tmp = next(GroupShuffleSplit(n_splits=1, test_size=0.30, random_state=seed).split(idx, groups=g))
+    va_rel, te_rel = next(GroupShuffleSplit(n_splits=1, test_size=0.50, random_state=seed).split(tmp, groups=g[tmp]))
+    return tr, tmp[va_rel], tmp[te_rel]
+
+
+def _article_key(a: Dict[str, Any]) -> str:
+    return str(a.get("article_key") or a.get("url") or a.get("id") or "")
+
 
 UNLABELED_TARGETS = {"", "none", "unknown", "unspecified", "other/unknown", "other/unspecified"}
 RANDOM_SEED = 42
@@ -83,6 +101,7 @@ class MLClassifierService:
         texts: List[str] = []
         labels: List[str] = []
         quarters: List[str] = []
+        groups: List[str] = []
 
         for a in articles:
             raw_label = str(a.get("attack_type") or "").strip()
@@ -96,7 +115,9 @@ class MLClassifierService:
             texts.append(text)
             labels.append(raw_label)
             quarters.append(str(a.get("quarter") or "").strip())
+            groups.append(_article_key(a))
 
+        self.last_groups = groups
         return texts, np.array(labels), sorted(set(labels)), quarters
 
     def _evaluate_predictions(
@@ -207,25 +228,11 @@ class MLClassifierService:
 
         self.class_labels = unique_labels
 
-        # 70% train, 15% validation, 15% held-out test
-        try:
-            text_train, text_tmp, y_train, y_tmp = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(texts, y, test_size=0.30, random_state=RANDOM_SEED, stratify=y),
-            )
-            text_val, text_test, y_val, y_test = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(text_tmp, y_tmp, test_size=0.50, random_state=RANDOM_SEED, stratify=y_tmp),
-            )
-        except ValueError:
-            text_train, text_tmp, y_train, y_tmp = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(texts, y, test_size=0.30, random_state=RANDOM_SEED),
-            )
-            text_val, text_test, y_val, y_test = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(text_tmp, y_tmp, test_size=0.50, random_state=RANDOM_SEED),
-            )
+        tr_i, va_i, te_i = article_group_split(self.last_groups, RANDOM_SEED)  # article-level, no leakage
+        text_train = [texts[i] for i in tr_i]
+        text_val = [texts[i] for i in va_i]
+        text_test = [texts[i] for i in te_i]
+        y_train, y_val, y_test = y[tr_i], y[va_i], y[te_i]
 
         X_train: Any = self.vectorizer.fit_transform(text_train)
         X_val: Any = self.vectorizer.transform(text_val)
@@ -299,6 +306,7 @@ class MLClassifierService:
             "artifact_path": saved_path_str,
             "class_labels": unique_labels,
             "leakage_checks": {
+                "article_grouped_split": True,
                 "split_before_tfidf": True,
                 "source_excluded_from_features": True,
                 "industry_excluded_from_features": True,
@@ -381,6 +389,7 @@ class MLClassifierService:
         """Trains a leakage-free companion Multinomial LogReg classifier for affected_industry."""
         texts: List[str] = []
         labels: List[str] = []
+        groups: List[str] = []
         for a in articles:
             ind = str(a.get("affected_industry") or "").strip()
             if not ind:
@@ -391,30 +400,18 @@ class MLClassifierService:
             if text:
                 texts.append(text)
                 labels.append(ind)
+                groups.append(_article_key(a))
 
         y = np.array(labels)
         unique_labels = sorted(set(labels))
         if len(texts) < 20 or len(unique_labels) < 2:
             return {"status": "error", "message": "Need at least 20 labeled articles for industry classification"}
 
-        try:
-            text_train, text_tmp, y_train, y_tmp = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(texts, y, test_size=0.30, random_state=RANDOM_SEED, stratify=y),
-            )
-            text_val, text_test, y_val, y_test = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(text_tmp, y_tmp, test_size=0.50, random_state=RANDOM_SEED, stratify=y_tmp),
-            )
-        except ValueError:
-            text_train, text_tmp, y_train, y_tmp = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(texts, y, test_size=0.30, random_state=RANDOM_SEED),
-            )
-            text_val, text_test, y_val, y_test = cast(
-                Tuple[List[str], List[str], np.ndarray, np.ndarray],
-                train_test_split(text_tmp, y_tmp, test_size=0.50, random_state=RANDOM_SEED),
-            )
+        tr_i, va_i, te_i = article_group_split(groups, RANDOM_SEED)  # article-level, no leakage
+        text_train = [texts[i] for i in tr_i]
+        text_val = [texts[i] for i in va_i]
+        text_test = [texts[i] for i in te_i]
+        y_train, y_val, y_test = y[tr_i], y[va_i], y[te_i]
 
         X_tr: Any = self.industry_vectorizer.fit_transform(text_train)
         X_va: Any = self.industry_vectorizer.transform(text_val)

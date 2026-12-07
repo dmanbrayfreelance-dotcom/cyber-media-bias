@@ -9,132 +9,6 @@ import numpy as np
 from backend.app.services.extractor import ATTACK_TYPES, INDUSTRIES, REGIONS
 from backend.app.services.stats_engine import StatsEngine
 
-REGIONAL_INCIDENTS = [
-    {
-        "incident_id": "reg_volt_typhoon",
-        "title": "Volt Typhoon Critical Infrastructure Compromise",
-        "date": "2024-02-14",
-        "threat_actor": "Volt Typhoon (PRC-affiliated)",
-        "consensus_attack": "APT / Living-off-the-Land",
-        "narrative_gap_score": 88.5,
-        "key_discrepancy": "Western media framed as imminent catastrophic kinetic warfare targeting civilian water/power; Regional Asian state press framed as political budget theater and unsubstantiated smear.",
-        "western_coverage": {
-            "outlet": "CNN Tech (USA)",
-            "language": "en",
-            "region": "North America",
-            "headline": "FBI Director Warns Chinese Hackers Are Preparing to Unleash Physical Havoc on US Water and Power Grids",
-            "translated_headline": None,
-            "framing": "Sensational/Alarmist",
-            "key_angle": "National security terror, kinetic warfare preparedness, urgent congressional hearings",
-            "alarmist_score": 92.0,
-            "technical_score": 24.0
-        },
-        "regional_coverage": {
-            "outlet": "Global Times (Beijing / Regional)",
-            "language": "zh",
-            "region": "East Asia",
-            "headline": "美情报机构炒作中国网络攻击是捞取国防预算的惯用伎俩",
-            "translated_headline": "US Intelligence Hypes 'China Cyber Attacks' as Routine Ploy to Secure Defense Budget",
-            "framing": "Geopolitical Discredit",
-            "key_angle": "Disputes telemetry validity, claims false-flag attribution to inflate NSA/CYBERCOM contractor budgets",
-            "alarmist_score": 38.0,
-            "technical_score": 30.0
-        }
-    },
-    {
-        "incident_id": "reg_sandworm_grid",
-        "title": "Ukrainian Energy Substation Industroyer2 Attack",
-        "date": "2024-04-18",
-        "threat_actor": "Sandworm (GRU Unit 74455)",
-        "consensus_attack": "Industrial Control / SCADA Malware",
-        "narrative_gap_score": 91.0,
-        "key_discrepancy": "Western press emphasized cyber warfare precedent and catastrophic blackout threat; Russian regional outlets framed it as internal technical wear-and-tear and Ukrainian grid incompetence.",
-        "western_coverage": {
-            "outlet": "Wired (USA/Global)",
-            "language": "en",
-            "region": "North America / Europe",
-            "headline": "Inside Sandworm's Relentless Cyber Assault on the Ukrainian Power Grid",
-            "translated_headline": None,
-            "framing": "Sensational/Alarmist",
-            "key_angle": "Hybrid cyber war, Russian state hacking units, existential threat to civilian heating",
-            "alarmist_score": 85.0,
-            "technical_score": 64.0
-        },
-        "regional_coverage": {
-            "outlet": "TASS / Gazeta (Moscow / Regional)",
-            "language": "ru",
-            "region": "Eastern Europe",
-            "headline": "Сбои в работе энергосетей Украины вызваны износом оборудования и ошибками диспетчеров",
-            "translated_headline": "Failures in Ukrainian Energy Grids Caused by Equipment Wear and Dispatcher Errors",
-            "framing": "Technical Deflection",
-            "key_angle": "Denies malicious cyber intrusion, attributes outages to legacy Soviet infrastructure failure",
-            "alarmist_score": 25.0,
-            "technical_score": 35.0
-        }
-    },
-    {
-        "incident_id": "reg_pemex_ransomware",
-        "title": "Pemex & Latin American Energy Ransomware Intrusions",
-        "date": "2024-06-22",
-        "threat_actor": "DoppelPaymer / BlackCat Offshoots",
-        "consensus_attack": "Ransomware / Extortion",
-        "narrative_gap_score": 74.0,
-        "key_discrepancy": "Western coverage labeled Mexican critical infrastructure completely crippled; Mexican national outlets emphasized fuel supply continuity and administrative isolation.",
-        "western_coverage": {
-            "outlet": "The Wall Street Journal (USA)",
-            "language": "en",
-            "region": "North America",
-            "headline": "Ransomware Attack Paralyzes Mexican Oil Giant Pemex Administrative Systems",
-            "translated_headline": None,
-            "framing": "Sensational/Alarmist",
-            "key_angle": "State oil monopoly vulnerability, systemic financial loss, supply chain vulnerability",
-            "alarmist_score": 75.0,
-            "technical_score": 45.0
-        },
-        "regional_coverage": {
-            "outlet": "El Economista (Mexico / Regional)",
-            "language": "es",
-            "region": "Latin America",
-            "headline": "Pemex opera con normalidad tras intento de intrusión; distribución de combustible asegurada",
-            "translated_headline": "Pemex Operates Normally Following Intrusion Attempt; Fuel Distribution Fully Guaranteed",
-            "framing": "Balanced/Stabilizing",
-            "key_angle": "Refinery operations unaffected, zero ransom payout policy, local forensic containment",
-            "alarmist_score": 22.0,
-            "technical_score": 52.0
-        }
-    },
-    {
-        "incident_id": "reg_german_bgp_telecom",
-        "title": "German Federal Healthcare BGP Routing & Gateway Outage",
-        "date": "2024-09-12",
-        "threat_actor": "Disputed / Route Leak vs APT Interception",
-        "consensus_attack": "BGP Hijacking / Routing Vulnerability",
-        "narrative_gap_score": 68.5,
-        "key_discrepancy": "Anglo-American media suspected coordinated state cyber sabotage; German technical outlets conducted deep packet analysis proving uncoordinated BGP misconfiguration.",
-        "western_coverage": {
-            "outlet": "The Register (UK)",
-            "language": "en",
-            "region": "Europe / UK",
-            "headline": "Did Russian Spooks Just Reroute German Medical Traffic Through St. Petersburg?",
-            "translated_headline": None,
-            "framing": "Sensational/Alarmist",
-            "key_angle": "Malicious traffic interception, espionage hypothesis, NATO vulnerability",
-            "alarmist_score": 80.0,
-            "technical_score": 55.0
-        },
-        "regional_coverage": {
-            "outlet": "Heise Online (Hannover / Regional)",
-            "language": "de",
-            "region": "Central Europe",
-            "headline": "BGP-Routing-Panne legt Telematikinfrastruktur lahm: Fehlkonfiguration bei Transit-Provider",
-            "translated_headline": "BGP Routing Glitch Paralyzes Telematics: Transit Provider Misconfiguration Confirmed",
-            "framing": "Technical/Substantive",
-            "key_angle": "Granular AS-path analysis, RPKI ROA validation failure, no evidence of state tampering",
-            "alarmist_score": 18.0,
-            "technical_score": 94.0
-        }
-    }
-]
 
 class EnhancementsService:
     @staticmethod
@@ -485,14 +359,6 @@ class EnhancementsService:
         return results
 
     @staticmethod
-    def get_regional_narrative_gaps() -> List[Dict[str, Any]]:
-        """
-        Reference Case-Study Vignettes for Cross-Lingual Framing Comparison.
-        Clearly labeled as illustrative reference examples (non-corpus).
-        """
-        return REGIONAL_INCIDENTS
-
-    @staticmethod
     def compute_corpus_regional_summary(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """Computes actual regional coverage distributions, top attack types, and framing from the active corpus."""
         region_groups: Dict[str, List[Dict[str, Any]]] = {}
@@ -778,7 +644,13 @@ This report summarizes dynamically computed statistics over the active configure
             "with", "from", "more", "than", "amid", "says", "warns", "reveals",
         }
         clusters_map = {}
+        seen_articles = set()
         for a in articles:
+            # One entry per article: multi-event rows of the same article must not count as extra outlets.
+            akey = a.get("article_key") or a.get("url") or a.get("id")
+            if akey in seen_articles:
+                continue
+            seen_articles.add(akey)
             c_id = a.get("story_cluster")
             if not c_id:
                 cve = a.get("cve_ids", [])
@@ -800,7 +672,8 @@ This report summarizes dynamically computed statistics over the active configure
 
         views = []
         for c_id, arts in clusters_map.items():
-            if len(arts) < 2:
+            # Convergence needs at least two distinct outlets covering the story.
+            if len(arts) < 2 or len({a.get("source_domain") for a in arts}) < 2:
                 continue
 
             topic = arts[0].get("cluster_topic") or arts[0].get("title", "Cyber Threat Incident")
@@ -835,7 +708,10 @@ This report summarizes dynamically computed statistics over the active configure
                     "source": a.get("source"),
                     "source_domain": a.get("source_domain"),
                     "headline": a.get("title"),
+                    "title": a.get("title"),
+                    "url": a.get("url"),
                     "significance": a.get("significance_score"),
+                    "significance_score": a.get("significance_score"),
                     "framing": a.get("framing"),
                     "alarmist_score": a.get("alarmist_score"),
                     "technical_score": a.get("technical_score")
@@ -1031,7 +907,7 @@ This report summarizes dynamically computed statistics over the active configure
                             "current_value": round(ent * 100, 1),
                             "threshold_value": round(val * 100, 1),
                             "message": f"Reporting diversity entropy ({ent*100:.1f}%) is below diversity floor.",
-                            "action_item": "Pair this source with generalist wire services (BBC, Reuters) to eliminate availability bias."
+                            "action_item": "Pair this source with high-entropy generalist outlets from the corpus to reduce availability bias."
                         })
                         if len(alerts) >= 12:
                             break

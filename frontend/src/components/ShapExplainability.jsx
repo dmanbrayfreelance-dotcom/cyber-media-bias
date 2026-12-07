@@ -63,10 +63,10 @@ export const ShapExplainability = () => {
                     <div>
                         <h3 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
                             <Cpu className="w-5 h-5 text-orange-500" />
-                            <span>Machine Learning Classifier Benchmarking</span>
+                            <span>Headline Classifier Benchmarking (title text → attack type)</span>
                         </h3>
                         <p className="text-xs text-slate-500 mt-0.5">
-                            Leakage-free Multinomial Logistic Regression benchmarked against OVR, Naive Bayes, and SGD baselines on unseen test data.
+                            Functional component of the analyzer (not the paper's model): TF-IDF headline Multinomial LR vs OVR, Naive Bayes and SGD on an article-grouped held-out test set. The paper-aligned reporting-tendency model is shown in the next panel.
                         </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -173,7 +173,7 @@ export const ShapExplainability = () => {
                     <div>
                         <h3 className="text-lg font-extrabold text-slate-900 flex items-center space-x-2">
                             <Layers className="w-5 h-5 text-orange-500" />
-                            <span>{hasShap ? 'Global SHAP Feature Importance (mean |SHAP|)' : 'Model Feature Weights by Attack Category'}</span>
+                            <span>{hasShap ? 'SHAP: Headline Classification (mean |SHAP| of title words)' : 'Model Feature Weights by Attack Category'}</span>
                         </h3>
                         <p className="text-xs text-slate-500 mt-0.5">
                             {hasShap

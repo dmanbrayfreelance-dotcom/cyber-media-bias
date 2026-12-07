@@ -12,6 +12,7 @@ from backend.app.models.schemas import (
 )
 from backend.app.services.enhancements import EnhancementsService
 from backend.app.services.extractor import ExtractorService
+from backend.app.services.incident_matcher import incident_matcher
 from backend.app.services.ingestion import IngestionError, IngestionService
 from backend.app.services.stats_engine import StatsEngine
 
@@ -34,6 +35,36 @@ async def get_balanced_recommendations(
         affected_industry=affected_industry,
         query_text=query,
     )
+
+@router.get("/incident-matches")
+async def get_incident_matches(
+    title: Optional[str] = Query(default=None, max_length=500),
+    article_id: Optional[str] = Query(default=None, max_length=100),
+    publication_date: Optional[str] = Query(default=None, max_length=40),
+    attack_type: Optional[str] = Query(default=None, max_length=64),
+    affected_industry: Optional[str] = Query(default=None, max_length=64),
+    location: Optional[str] = Query(default=None, max_length=64),
+    exclude_source: Optional[str] = Query(default=None, max_length=255),
+    window_days: int = Query(default=7, ge=1, le=60),
+):
+    """Alternative sources that reported the same or a closely related incident (genuine corpus only)."""
+    articles = db_manager.get_all_articles()
+    if article_id:
+        ref = next((a for a in articles if str(a.get("id")) == article_id), None)
+        if ref is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Article not found.")
+        title = ref.get("title")
+        publication_date = ref.get("publication_date")
+        attack_type, affected_industry, location = ref.get("attack_type"), ref.get("affected_industry"), ref.get("location")
+        exclude_source = ref.get("source_domain")
+    if not title or len(title.strip()) < 5:
+        raise HTTPException(status_code=422, detail="Provide a headline (title) of at least 5 characters or an article_id.")
+    return incident_matcher.find_matches(
+        articles, title, publication_date, attack_type, affected_industry, location,
+        exclude_source=exclude_source, exclude_id=article_id, window_days=window_days,
+        source_entropies=StatsEngine.calculate_source_entropies(articles),
+    )
+
 
 @router.get("/audit-brief", response_model=AuditBriefResponse)
 async def get_executive_audit_brief():

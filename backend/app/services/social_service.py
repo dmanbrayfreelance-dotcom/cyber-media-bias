@@ -114,9 +114,10 @@ class SocialAnalysisService:
         return {
             "source_mode": source_mode,
             "api_disclosure": (
-                "Analyzes user-submitted social media posts or publicly accessible RSS feeds; "
-                "live authenticated X/Reddit API scraping is not configured."
+                "Input mode: " + source_mode + ". Live integrations: "
+                + ", ".join(f"{k} {v.replace('_', ' ')}" for k, v in integration_status().items()) + "."
             ),
+            "indicator_disclaimer": INDICATOR_DISCLAIMER,
             "posts_analyzed": len(analyzed_items),
             "aggregate_metrics": {
                 "mean_alarmist_score": social_mean_alarm,
@@ -129,6 +130,73 @@ class SocialAnalysisService:
             },
             "posts": analyzed_items,
         }
+
+
+INDICATOR_DISCLAIMER = (
+    "Sentiment, alarmism (sensationalism) and narrative-skew scores are INDICATORS of framing. "
+    "They are not verified misinformation detection: no fact-checking against ground truth is performed."
+)
+
+
+def integration_status() -> Dict[str, Any]:
+    """Which live social integrations are configured (credentials only via environment)."""
+    from backend.app.config import settings
+
+    return {
+        "reddit_oauth": "configured" if (settings.REDDIT_CLIENT_ID and settings.REDDIT_CLIENT_SECRET) else "not_configured",
+        "x_api_v2": "configured" if settings.X_BEARER_TOKEN else "not_configured",
+        "public_rss": "available",
+        "user_submitted_posts": "available",
+    }
+
+
+async def fetch_reddit_posts(subreddit: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """Reddit official API, app-only OAuth (client_credentials). Requires REDDIT_CLIENT_ID/SECRET."""
+    import re
+
+    import httpx
+
+    from backend.app.config import settings
+
+    if not (settings.REDDIT_CLIENT_ID and settings.REDDIT_CLIENT_SECRET):
+        raise RuntimeError("Reddit integration is not configured (set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET).")
+    if not re.fullmatch(r"[A-Za-z0-9_]{2,21}", subreddit):
+        raise ValueError("Invalid subreddit name.")
+    headers = {"User-Agent": settings.REDDIT_USER_AGENT}
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        tok = await client.post(
+            "https://www.reddit.com/api/v1/access_token",
+            data={"grant_type": "client_credentials"},
+            auth=(settings.REDDIT_CLIENT_ID, settings.REDDIT_CLIENT_SECRET),
+            headers=headers,
+        )
+        tok.raise_for_status()
+        headers["Authorization"] = f"bearer {tok.json()['access_token']}"
+        res = await client.get(f"https://oauth.reddit.com/r/{subreddit}/new", params={"limit": min(limit, 25)}, headers=headers)
+        res.raise_for_status()
+    return [
+        {"platform": "Reddit (official API)", "author": c["data"].get("author", "reddit_user"),
+         "text": f"{c['data'].get('title', '')} {c['data'].get('selftext', '')[:1000]}".strip()}
+        for c in res.json().get("data", {}).get("children", [])
+    ]
+
+
+async def fetch_x_posts(query: str, limit: int = 10) -> List[Dict[str, Any]]:
+    """X API v2 recent search. Requires X_BEARER_TOKEN (paid/limited developer access)."""
+    import httpx
+
+    from backend.app.config import settings
+
+    if not settings.X_BEARER_TOKEN:
+        raise RuntimeError("X integration is not configured (set X_BEARER_TOKEN).")
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+        res = await client.get(
+            "https://api.x.com/2/tweets/search/recent",
+            params={"query": query[:256], "max_results": max(10, min(limit, 100))},
+            headers={"Authorization": f"Bearer {settings.X_BEARER_TOKEN}"},
+        )
+        res.raise_for_status()
+    return [{"platform": "X (API v2)", "author": t.get("author_id", "x_user"), "text": t.get("text", "")} for t in res.json().get("data", [])]
 
 
 social_service = SocialAnalysisService()

@@ -3,24 +3,19 @@ import { Globe2, Languages, AlertTriangle, MapPin } from 'lucide-react';
 import { api } from '../services/api';
 
 export const RegionalNarrativeGap = () => {
-    const [incidents, setIncidents] = useState([]);
+    const [gaps, setGaps] = useState(null);
     const [corpusRegions, setCorpusRegions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
-    const [selectedIncident, setSelectedIncident] = useState(null);
+    const [selectedId, setSelectedId] = useState(null);
 
     useEffect(() => {
         async function loadData() {
             try {
-                const [data, regData] = await Promise.all([
-                    api.getRegionalGaps(),
-                    api.getRegionalCorpus(),
-                ]);
-                setIncidents(data);
+                const [data, regData] = await Promise.all([api.getRegionalGaps(), api.getRegionalCorpus()]);
+                setGaps(data);
                 setCorpusRegions(regData);
-                if (data.length > 0) {
-                    setSelectedIncident(data[0]);
-                }
+                if (data?.incidents?.length > 0) setSelectedId(data.incidents[0].incident_id);
             } catch (err) {
                 setError(err.message || 'Failed to load regional gap data.');
             } finally {
@@ -34,12 +29,12 @@ export const RegionalNarrativeGap = () => {
         return (
             <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-clean flex items-center justify-center space-x-3">
                 <div className="w-5 h-5 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
-                <span className="text-sm font-medium text-slate-500">Loading Multi-Language & Regional Telemetry...</span>
+                <span className="text-sm font-medium text-slate-500">Computing regional narrative gaps from the corpus...</span>
             </div>
         );
     }
 
-    if (error || !selectedIncident) {
+    if (error || !gaps) {
         return (
             <div className="bg-rose-50 border border-rose-200 rounded-3xl p-6 text-rose-700 text-xs flex items-center space-x-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -48,12 +43,14 @@ export const RegionalNarrativeGap = () => {
         );
     }
 
+    const selected = (gaps.incidents || []).find((i) => i.incident_id === selectedId);
+
     return (
         <div className="space-y-6">
             {corpusRegions.length > 0 && (
                 <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean">
                     <h3 className="text-lg font-extrabold text-slate-900 mb-1">Active Corpus Regional Coverage Distribution</h3>
-                    <p className="text-xs text-slate-500 mb-4">Computed directly from all normalized real corpus articles across geographic regions.</p>
+                    <p className="text-xs text-slate-500 mb-4">Computed directly from all normalized real corpus events across geographic regions.</p>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3 font-mono text-xs">
                         {corpusRegions.map((r) => (
                             <div key={r.region} className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
@@ -67,113 +64,59 @@ export const RegionalNarrativeGap = () => {
                 </div>
             )}
 
-            <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean">
+            <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean" id="regional-gap-panel">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
                         <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-bold font-mono uppercase tracking-wider mb-2">
                             <Languages className="w-3.5 h-3.5 text-orange-600" />
-                            <span>Illustrative Cross-Lingual Reference Vignettes</span>
+                            <span>Dataset-derived ({gaps.incidents_compared} cross-region incidents)</span>
                         </div>
-                        <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Multi-Language & Regional Narrative Gap Analyzer</h2>
-                        <p className="text-sm text-slate-500 mt-1 max-w-2xl">
-                            Illustrative curated vignettes comparing Western wire framing with regional reporting alongside the live multilingual NER + sentiment + translation pipeline below.
-                        </p>
+                        <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Regional Narrative Gap Analyzer</h2>
+                        <p className="text-xs text-slate-500 mt-1 max-w-3xl">{gaps.method}</p>
                     </div>
-                    <div className="flex items-center space-x-2">
-                        <span className="text-xs font-mono text-slate-500 font-bold">Select Vignette:</span>
+                    {gaps.incidents?.length > 0 && (
                         <select
-                            value={selectedIncident.incident_id}
-                            onChange={(e) => {
-                                const found = incidents.find((i) => i.incident_id === e.target.value);
-                                if (found) setSelectedIncident(found);
-                            }}
-                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-800 focus:outline-none focus:border-orange-500"
+                            value={selectedId || ''}
+                            onChange={(e) => setSelectedId(e.target.value)}
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-800 max-w-md"
                         >
-                            {incidents.map((inc) => (
-                                <option key={inc.incident_id} value={inc.incident_id}>{inc.title}</option>
+                            {gaps.incidents.map((inc) => (
+                                <option key={inc.incident_id} value={inc.incident_id}>
+                                    [{inc.narrative_gap_score}] {inc.representative_title.slice(0, 70)}
+                                </option>
                             ))}
                         </select>
-                    </div>
-                </div>
-                <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-3 font-mono">
-                    <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                        <span className="text-[10px] text-slate-400 block uppercase">Reference Gap Score</span>
-                        <span className="text-xl font-extrabold text-orange-600 mt-0.5 block">{selectedIncident.narrative_gap_score} <span className="text-xs text-slate-400">/ 100</span></span>
-                        <span className="text-[10px] text-rose-500 font-bold block mt-0.5">Case-Study Vignette</span>
-                    </div>
-                    <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
-                        <span className="text-[10px] text-slate-400 block uppercase">Threat Actor</span>
-                        <span className="text-sm font-bold text-slate-900 mt-0.5 block truncate">{selectedIncident.threat_actor}</span>
-                        <span className="text-[10px] text-slate-500 block mt-0.5">{selectedIncident.date}</span>
-                    </div>
-                    <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 sm:col-span-2">
-                        <span className="text-[10px] text-slate-400 block uppercase">Core Discrepancy</span>
-                        <p className="text-xs text-slate-700 font-sans mt-0.5 leading-relaxed">{selectedIncident.key_discrepancy}</p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white border-2 border-slate-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between mb-3">
-                            <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold font-mono">
-                                <Globe2 className="w-3.5 h-3.5" /><span>Western Global Wire Perspective</span>
-                            </span>
-                            <span className="text-xs font-mono font-bold text-slate-400 uppercase">Lang: {selectedIncident.western_coverage.language.toUpperCase()}</span>
-                        </div>
-                        <h4 className="text-lg font-bold text-slate-900 leading-snug mb-3 font-sans">"{selectedIncident.western_coverage.headline}"</h4>
-                        <div className="space-y-2 text-xs mb-4">
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                                <span className="text-slate-400 block font-mono text-[10px] uppercase">Reporting Source</span>
-                                <span className="font-bold text-slate-900 font-mono text-sm">{selectedIncident.western_coverage.outlet}</span>
-                            </div>
-                            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100">
-                                <span className="text-slate-400 block font-mono text-[10px] uppercase">Narrative Angle & Framing</span>
-                                <span className="font-semibold text-rose-600 block mt-0.5">{selectedIncident.western_coverage.framing}</span>
-                                <p className="text-slate-600 mt-1 leading-relaxed">{selectedIncident.western_coverage.key_angle}</p>
-                            </div>
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 font-mono text-center">
-                        <div className="p-2 bg-rose-50 rounded-xl text-rose-700"><span className="text-[10px] block">Alarmist Hype</span><span className="text-base font-bold">{selectedIncident.western_coverage.alarmist_score}</span></div>
-                        <div className="p-2 bg-slate-100 rounded-xl text-slate-700"><span className="text-[10px] block">Tech Detail</span><span className="text-base font-bold">{selectedIncident.western_coverage.technical_score}</span></div>
-                    </div>
+                    )}
                 </div>
 
-                <div className="bg-white border-2 border-orange-100 rounded-3xl p-6 shadow-clean flex flex-col justify-between">
-                    <div>
-                        <div className="flex items-center justify-between mb-3">
-                            <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-bold font-mono">
-                                <Languages className="w-3.5 h-3.5" /><span>Regional / Local Native Perspective</span>
-                            </span>
-                            <span className="text-xs font-mono font-bold text-orange-600 uppercase">
-                                Lang: {selectedIncident.regional_coverage.language.toUpperCase()} ({selectedIncident.regional_coverage.region})
-                            </span>
-                        </div>
-                        <div className="mb-3">
-                            <p className="text-base font-bold text-slate-800 italic leading-snug mb-1">"{selectedIncident.regional_coverage.headline}"</p>
-                            {selectedIncident.regional_coverage.translated_headline && (
-                                <p className="text-xs text-orange-700 font-semibold font-sans">Translated: "{selectedIncident.regional_coverage.translated_headline}"</p>
-                            )}
-                        </div>
-                        <div className="space-y-2 text-xs mb-4">
-                            <div className="p-3 rounded-2xl bg-orange-50/50 border border-orange-100">
-                                <span className="text-slate-400 block font-mono text-[10px] uppercase">Regional Outlet</span>
-                                <span className="font-bold text-slate-900 font-mono text-sm">{selectedIncident.regional_coverage.outlet}</span>
-                            </div>
-                            <div className="p-3 rounded-2xl bg-orange-50/50 border border-orange-100">
-                                <span className="text-slate-400 block font-mono text-[10px] uppercase">Regional Framing Angle</span>
-                                <span className="font-semibold text-emerald-700 block mt-0.5">{selectedIncident.regional_coverage.framing}</span>
-                                <p className="text-slate-600 mt-1 leading-relaxed">{selectedIncident.regional_coverage.key_angle}</p>
-                            </div>
-                        </div>
+                {!selected ? (
+                    <div className="mt-5 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+                        No incident in the corpus was covered by outlets from two or more identifiable home regions.
                     </div>
-                    <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-100 font-mono text-center">
-                        <div className="p-2 bg-slate-100 rounded-xl text-slate-700"><span className="text-[10px] block">Alarmist Hype</span><span className="text-base font-bold">{selectedIncident.regional_coverage.alarmist_score}</span></div>
-                        <div className="p-2 bg-emerald-50 rounded-xl text-emerald-700"><span className="text-[10px] block">Tech Detail</span><span className="text-base font-bold">{selectedIncident.regional_coverage.technical_score}</span></div>
-                    </div>
-                </div>
+                ) : (
+                    <>
+                        <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+                            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100"><span className="text-[10px] text-slate-400 block uppercase">Gap score</span><span className="text-xl font-extrabold text-orange-600">{selected.narrative_gap_score}</span> / 100</div>
+                            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100"><span className="text-[10px] text-slate-400 block uppercase">Significance gap</span><span className="text-lg font-bold">{selected.significance_gap}</span></div>
+                            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100"><span className="text-[10px] text-slate-400 block uppercase">Label disagreement</span><span className="text-lg font-bold">{(selected.attack_label_disagreement * 100).toFixed(0)}%</span></div>
+                            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100"><span className="text-[10px] text-slate-400 block uppercase">Reported</span><span className="font-bold">{selected.first_reported} → {selected.last_reported}</span> ({selected.events} events)</div>
+                        </div>
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+                            {Object.entries(selected.outlet_regions).map(([region, r]) => (
+                                <div key={region} className="p-4 rounded-2xl border border-slate-200 text-xs space-y-1.5">
+                                    <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 font-bold font-mono">
+                                        <Globe2 className="w-3.5 h-3.5" /><span>Outlets based in {region}</span>
+                                    </span>
+                                    <p className="font-bold text-slate-900 mt-2">"{r.example_headline}"</p>
+                                    <p className="font-mono text-slate-500">{r.outlets.join(', ')} · {r.events} event(s)</p>
+                                    <p className="font-mono">Mean significance {r.mean_significance} · alarmism {r.mean_alarmist_score}</p>
+                                    <p className="font-mono text-slate-500">Attack labels: {Object.entries(r.attack_type_labels).map(([k, v]) => `${k} (${v})`).join(', ')}</p>
+                                </div>
+                            ))}
+                        </div>
+                    </>
+                )}
+                <p className="text-[11px] text-amber-800 mt-4">{gaps.note}</p>
             </div>
 
             <DynamicMultilingualInputPanel />
@@ -182,7 +125,7 @@ export const RegionalNarrativeGap = () => {
 };
 
 const DynamicMultilingualInputPanel = () => {
-    const [inputText, setInputText] = useState('美情报机构炒作中国网络攻击是捞取国防预算的惯用伎俩，相关指控缺乏实质性技术证据与日志追溯。');
+    const [inputText, setInputText] = useState('Hacker haben das Netzwerk eines Krankenhauses in Berlin mit Ransomware angegriffen und Patientendaten verschlüsselt.');
     const [analyzing, setAnalyzing] = useState(false);
     const [error, setError] = useState(null);
     const [result, setResult] = useState(null);
@@ -208,8 +151,8 @@ const DynamicMultilingualInputPanel = () => {
                     <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-md bg-orange-50 text-orange-700 font-mono text-xs font-bold mb-1">
                         <Globe2 className="w-3.5 h-3.5" /><span>DYNAMIC NON-ENGLISH INGESTION PIPELINE</span>
                     </span>
-                    <h3 className="text-lg font-extrabold text-slate-900">Submit Custom Foreign News Text or URL (Chinese, Russian, Spanish, German, Hindi, Telugu)</h3>
-                    <p className="text-xs text-slate-500">Runs multilingual NER, multilingual sentiment, translation, and compares alarmism against the active English corpus baseline.</p>
+                    <h3 className="text-lg font-extrabold text-slate-900">Submit Custom Foreign News Text or URL (German, French, Spanish, Russian; Hindi/Telugu detected but not supported by local NER/sentiment)</h3>
+                    <p className="text-xs text-slate-500">Runs local language detection, multilingual NER and sentiment, local Qwen translation (external translation is off by default), and compares alarmism against the English corpus baseline.</p>
                 </div>
             </div>
 
@@ -225,7 +168,9 @@ const DynamicMultilingualInputPanel = () => {
                     <div className="flex flex-wrap gap-2">
                         <button onClick={() => setInputText('Сбои в работе энергосетей в Киеве вызваны кибератакой и износом оборудования.')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-bold text-slate-700 cursor-pointer">Russian Sample</button>
                         <button onClick={() => setInputText('Ataque cibernético en Madrid afecta a sistemas financieros pero la operación continúa.')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-bold text-slate-700 cursor-pointer">Spanish Sample</button>
-                        <button onClick={() => setInputText('Schwerer Ransomware-Angriff legt Krankenhausnetzwerk in Berlin lahm.')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-bold text-slate-700 cursor-pointer">German Sample</button>
+                        <button onClick={() => setInputText('Schwerer Ransomware-Angriff legt das Netzwerk eines Krankenhauses in Berlin lahm und die Daten der Patienten wurden gestohlen.')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-bold text-slate-700 cursor-pointer">German Sample</button>
+                        <button onClick={() => setInputText('Des pirates ont attaqué le réseau d’un hôpital à Paris avec un rançongiciel et volé les données des patients.')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-bold text-slate-700 cursor-pointer">French Sample</button>
+                        <button onClick={() => setInputText('हैकर्स ने दिल्ली में एक बैंक पर साइबर हमला किया और ग्राहकों का डेटा चुरा लिया।')} className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-mono font-bold text-slate-700 cursor-pointer">Hindi Sample</button>
                     </div>
                     <button
                         onClick={handleAnalyze}
@@ -252,6 +197,8 @@ const DynamicMultilingualInputPanel = () => {
                                 <strong className="block text-[11px] font-mono text-slate-400 mb-0.5">English Text ({result.translation_method}):</strong>
                                 {result.translated_english_text}
                             </div>
+                            {result.translation_disclosure && <p className="text-[11px] text-slate-500">{result.translation_disclosure}</p>}
+                            {result.local_model_support?.note && <p className="text-[11px] font-bold text-rose-700 bg-rose-50 p-2 rounded border border-rose-200">{result.local_model_support.note}</p>}
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono text-[11px]">
                                 <div className="p-2 bg-white rounded border border-slate-200"><span className="text-slate-400 block">Attack</span><span className="font-bold text-slate-800">{result.extracted_attack_type}</span></div>
                                 <div className="p-2 bg-white rounded border border-slate-200"><span className="text-slate-400 block">Location (NER)</span><span className="font-bold text-slate-800">{result.country || result.location}</span></div>

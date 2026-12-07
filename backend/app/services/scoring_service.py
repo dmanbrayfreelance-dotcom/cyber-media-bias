@@ -17,7 +17,6 @@ from sklearn.metrics import (
     mean_squared_error,
     r2_score,
 )
-from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
 from backend.app.config import settings
@@ -44,6 +43,7 @@ class SignificanceAndSentimentService:
         """Trains and evaluates a Ridge regression 0-5 significance predictor on real labeled events."""
         texts: List[str] = []
         scores: List[float] = []
+        groups: List[str] = []
         for a in articles:
             title = str(a.get("title") or "").strip()
             summary = str(a.get("summary") or "").strip()
@@ -52,22 +52,19 @@ class SignificanceAndSentimentService:
                 continue
             texts.append(text)
             scores.append(float(max(0, min(5, int(a["significance_score"])))))
+            groups.append(str(a.get("article_key") or a.get("url") or a.get("id") or ""))
 
         if len(texts) < 30:
             return {"status": "error", "message": "Need at least 30 scored articles to train significance model"}
 
         y = np.array(scores, dtype=float)
-        y_int = y.astype(int)
-        try:
-            tr_txt, tmp_txt, y_tr, y_tmp, _, yi_tmp = train_test_split(
-                texts, y, y_int, test_size=0.30, random_state=RANDOM_SEED, stratify=y_int
-            )
-            va_txt, te_txt, y_va, y_te = train_test_split(
-                tmp_txt, y_tmp, test_size=0.50, random_state=RANDOM_SEED, stratify=yi_tmp
-            )
-        except ValueError:
-            tr_txt, tmp_txt, y_tr, y_tmp = train_test_split(texts, y, test_size=0.30, random_state=RANDOM_SEED)
-            va_txt, te_txt, y_va, y_te = train_test_split(tmp_txt, y_tmp, test_size=0.50, random_state=RANDOM_SEED)
+        from backend.app.services.ml_classifier import article_group_split
+
+        tr_i, va_i, te_i = article_group_split(groups, RANDOM_SEED)  # article-level, no leakage
+        tr_txt = [texts[i] for i in tr_i]
+        va_txt = [texts[i] for i in va_i]
+        te_txt = [texts[i] for i in te_i]
+        y_tr, y_va, y_te = y[tr_i], y[va_i], y[te_i]
 
         ridge_pipe = Pipeline([
             ("tfidf", TfidfVectorizer(max_features=4000, stop_words="english", ngram_range=(1, 2), sublinear_tf=True)),
@@ -266,7 +263,7 @@ class SignificanceAndSentimentService:
             "technical_cues": ssti["technical_cues"],
             "scoring_method": f"{sig['significance_method']} + {sentiment['sentiment_method']}",
             "scoring_disclosure": (
-                "Event significance (0-5) is predicted by TF-IDF Ridge Regression trained on 8,947 real events; "
+                "Event significance (0-5) is predicted by TF-IDF Ridge Regression trained on the genuine CyberNewsBias corpus (article-grouped split); "
                 "sentiment uses nlptown multilingual BERT; SSTI framing cues reflect lexical sensationalism vs technical density "
                 "(distinct from corpus-level reporting bias)."
             ),

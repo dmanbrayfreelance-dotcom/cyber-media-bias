@@ -43,3 +43,9 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Audit v2 rollback backups (local only)
+**/_archive_v1/
+
+# Copyrighted IEEE base paper: local submission copy only (cite DOI 10.1109/TCSS.2025.3560199)
+*IEEE paper*.pdf

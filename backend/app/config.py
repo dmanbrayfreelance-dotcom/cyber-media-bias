@@ -43,6 +43,13 @@ class Settings:
     DATA_PATH: Path = Path(os.getenv("DATA_PATH", str(PROJECT_ROOT / "data" / "processed" / "cybernews_normalized_events.json")))
     MODEL_ARTIFACT_DIR: Path = Path(os.getenv("MODEL_ARTIFACT_DIR", str(PROJECT_ROOT / "models")))
     HF_CACHE_DIR: Path = Path(os.getenv("HF_CACHE_DIR", str(PROJECT_ROOT / ".model_cache" / "huggingface")))
+    # External translation (MyMemory public API) sends text to a third party: OFF by default.
+    ENABLE_EXTERNAL_TRANSLATION: bool = _as_bool(os.getenv("ENABLE_EXTERNAL_TRANSLATION"), default=False)
+    # Optional social media integrations (credentials only via environment, never in code).
+    REDDIT_CLIENT_ID: str = os.getenv("REDDIT_CLIENT_ID", "").strip()
+    REDDIT_CLIENT_SECRET: str = os.getenv("REDDIT_CLIENT_SECRET", "").strip()
+    REDDIT_USER_AGENT: str = os.getenv("REDDIT_USER_AGENT", "CyberBiasLens/2.0 (academic project)").strip()
+    X_BEARER_TOKEN: str = os.getenv("X_BEARER_TOKEN", "").strip()
     ENABLE_LOCAL_LLM: bool = _as_bool(os.getenv("ENABLE_LOCAL_LLM"), default=True)
     LOCAL_LLM_MODEL: str = os.getenv("LOCAL_LLM_MODEL", "Qwen/Qwen2.5-0.5B-Instruct").strip()
     NER_MODEL: str = os.getenv("NER_MODEL", "Babelscape/wikineural-multilingual-ner").strip()

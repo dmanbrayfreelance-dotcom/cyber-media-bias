@@ -1,8 +1,37 @@
 import React from 'react';
 import { Compass, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 
-export const BalancedSourcePanel = ({ analyzedSource, sourceCategory, recommendations }) => {
+export const BalancedSourcePanel = ({ analyzedSource, sourceCategory, recommendations, incidentMatches }) => {
     return (
+        <div className="space-y-6">
+        {incidentMatches && (
+            <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean" id="incident-matches-panel">
+                <h3 className="text-base font-extrabold text-slate-900">Alternative Sources for the Same Incident</h3>
+                <p className="text-xs text-slate-500 mb-3">{incidentMatches.method}{incidentMatches.scoring ? ` · score = ${incidentMatches.scoring}` : ''}</p>
+                {incidentMatches.status !== 'ok' ? (
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 font-mono">{incidentMatches.message}</div>
+                ) : (
+                    <div className="space-y-2">
+                        {incidentMatches.matches.map((m) => (
+                            <div key={m.source_domain} className="p-3 rounded-2xl bg-slate-50 border border-slate-100 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-900 font-mono">{m.source} ({m.source_domain})</span>
+                                    <span className={`px-2 py-0.5 rounded-full font-mono font-bold ${m.match_type === 'same_incident' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                                        {m.match_type === 'same_incident' ? 'Same incident' : 'Closely related'} · cos {m.headline_cosine_similarity}
+                                    </span>
+                                </div>
+                                <a href={m.url} target="_blank" rel="noopener noreferrer" className="block text-slate-700 mt-1 hover:underline">{m.title}</a>
+                                <div className="text-[11px] text-slate-400 font-mono mt-1">
+                                    {String(m.publication_date || '').slice(0, 10)}{m.days_apart != null ? ` (${m.days_apart} d apart)` : ''} · {m.attack_type} / {m.affected_industry} / {m.location} · attributes {m.attribute_matches}
+                                    {m.source_normalized_entropy != null ? ` · H_norm ${(m.source_normalized_entropy * 100).toFixed(0)}%` : ''}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                <p className="text-[11px] text-amber-800 mt-3">{incidentMatches.note}</p>
+            </div>
+        )}
         <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean">
             <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
                 <div className="flex items-center space-x-2.5">
@@ -10,8 +39,8 @@ export const BalancedSourcePanel = ({ analyzedSource, sourceCategory, recommenda
                         <Compass className="w-5 h-5" />
                     </div>
                     <div>
-                        <h3 className="text-base font-extrabold text-slate-900">Incident-Relevant Balanced Source Recommendations</h3>
-                        <p className="text-xs text-slate-500">Ranked by topical relevance to this incident, Shannon coverage diversity, and corpus sample size</p>
+                        <h3 className="text-base font-extrabold text-slate-900">Diversity-Ranked Balanced Outlets (topic level)</h3>
+                        <p className="text-xs text-slate-500">Outlets covering the same attack type/industry, ranked by topical relevance, coverage diversity and sample size</p>
                     </div>
                 </div>
                 {sourceCategory && (
@@ -60,6 +89,7 @@ export const BalancedSourcePanel = ({ analyzedSource, sourceCategory, recommenda
                     <strong className="text-orange-900">Analytical Methodology:</strong> High-entropy outlets cover broader threat categories, industries, and regions. Diversity indicates topical breadth rather than guaranteed objectivity.
                 </p>
             </div>
+        </div>
         </div>
     );
 };

@@ -284,6 +284,24 @@ class LLMClassifier:
         )
         return formatted
 
+    def translate_local(self, text: str, source_lang: str) -> str:
+        """Translate short text to English with the local Qwen model (no data leaves the machine)."""
+        if not self.local_enabled:
+            return ""
+        tokenizer, model, torch = model_cache.get_or_load(
+            f"qwen::{self.local_model_id}",
+            lambda: self._load_local_qwen(self.local_model_id),
+        )
+        messages = [
+            {"role": "system", "content": "You are a translator. Translate the user's text into English. Output only the English translation."},
+            {"role": "user", "content": text[:800]},
+        ]
+        prompt_str = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        inputs = tokenizer(prompt_str, return_tensors="pt", truncation=True, max_length=1024)
+        with torch.no_grad():
+            out = model.generate(**inputs, max_new_tokens=160, do_sample=False, pad_token_id=tokenizer.eos_token_id)
+        return tokenizer.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+
     @staticmethod
     def _validate_and_format(
         result: Dict[str, Any],

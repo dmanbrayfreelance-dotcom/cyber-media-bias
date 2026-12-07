@@ -270,40 +270,61 @@ class IngestionService:
             "body": cleaned["body"][:10000],
         }
 
-    @staticmethod
-    def detect_and_normalize_language(text: str) -> Dict[str, Any]:
+    # Local model coverage (documented by the model cards of the models actually used).
+    NER_LANGS = {"en", "de", "es", "fr", "it", "nl", "pl", "pt", "ru"}          # Babelscape/wikineural-multilingual-ner
+    SENTIMENT_LANGS = {"en", "de", "es", "fr", "it", "nl"}                      # nlptown/bert-base-multilingual-uncased-sentiment
+    _STOPWORDS = {
+        "en": {"the", "and", "of", "to", "in", "is", "was", "for", "on", "with", "by", "that", "from", "has", "have", "are", "were", "after", "said"},
+        "de": {"der", "die", "das", "und", "ist", "nicht", "mit", "von", "den", "dem", "ein", "eine", "einen", "auf", "für", "haben", "hat", "wurde", "wurden", "nach", "sich", "auch", "bei", "des", "zu", "im"},
+        "fr": {"le", "la", "les", "et", "des", "du", "un", "une", "est", "dans", "pour", "par", "sur", "avec", "qui", "ont", "été", "au", "aux", "ce", "une", "selon", "pas", "leurs"},
+        "es": {"el", "la", "los", "las", "y", "del", "un", "una", "es", "en", "por", "para", "con", "que", "fue", "han", "sus", "al", "se", "según", "como", "más", "datos"},
+    }
+    _DIACRITICS = {"de": "äöüß", "fr": "éèêëàâçîïôûù", "es": "ñáíóú¿¡"}
+    _NAMES = {"en": "English", "de": "German", "fr": "French", "es": "Spanish", "ru": "Russian", "zh": "Chinese", "hi": "Hindi", "te": "Telugu"}
+
+    @classmethod
+    def detect_and_normalize_language(cls, text: str) -> Dict[str, Any]:
+        """Lightweight local language identification (no external calls, no new dependency).
+
+        1. Script detection for Chinese (Han), Russian (Cyrillic), Hindi (Devanagari), Telugu.
+        2. For Latin-script text: stop-word hit counts for EN/DE/FR/ES plus language-specific
+           diacritics. The language with the highest score wins; English is the default.
+        Also reports whether the local NER / sentiment models genuinely support that language.
         """
-        Detects primary language and scripts (Chinese, Russian, Spanish, German, Hindi/Telugu, English).
-        Uses character Unicode block distribution and frequent language stopwords.
-        """
-        # Detect East Asian / Chinese characters
-        han_chars = [c for c in text if '\u4e00' <= c <= '\u9fff']
-        c_han = len(han_chars)
-        c_cyrillic = len(re.findall(r'[\u0400-\u04FF]', text))
-        c_devanagari = len(re.findall(r'[\u0900-\u097F]', text))
-        c_telugu = len(re.findall(r'[\u0C00-\u0C7F]', text))
+        def result(lang: str, conf: float, method: str) -> Dict[str, Any]:
+            return {
+                "lang": lang,
+                "name": cls._NAMES.get(lang, lang),
+                "confidence": round(conf, 2),
+                "method": method,
+                "ner_supported": lang in cls.NER_LANGS,
+                "sentiment_supported": lang in cls.SENTIMENT_LANGS,
+            }
 
-        lower = text.lower()
-        spanish_words = ["el", "la", "de", "en", "ataque", "cibernético", "seguridad", "vulnerabilidad", "gobierno"]
-        german_words = ["der", "die", "das", "und", "sicherheitslücke", "angriff", "bundesamt", "cyberangriff"]
+        scripts = {
+            "zh": len(re.findall(r"[\u4e00-\u9fff]", text)),
+            "ru": len(re.findall(r"[\u0400-\u04FF]", text)),
+            "hi": len(re.findall(r"[\u0900-\u097F]", text)),
+            "te": len(re.findall(r"[\u0C00-\u0C7F]", text)),
+        }
+        letters = max(1, len(re.findall(r"[^\W\d_]", text)))
+        lang, count = max(scripts.items(), key=lambda kv: kv[1])
+        if count >= 3 and count / letters > 0.3:
+            return result(lang, min(0.99, 0.7 + count / letters * 0.3), "unicode_script")
 
-        c_spanish = sum(1 for w in spanish_words if f" {w} " in f" {lower} ")
-        c_german = sum(1 for w in german_words if f" {w} " in f" {lower} ")
-
-        if c_han >= 3:
-            return {"lang": "zh", "name": "Chinese", "confidence": 0.98}
-        elif c_cyrillic >= 3:
-            return {"lang": "ru", "name": "Russian", "confidence": 0.98}
-        elif c_devanagari >= 3:
-            return {"lang": "hi", "name": "Hindi", "confidence": 0.95}
-        elif c_telugu >= 3:
-            return {"lang": "te", "name": "Telugu", "confidence": 0.95}
-        elif c_spanish >= 3:
-            return {"lang": "es", "name": "Spanish", "confidence": 0.92}
-        elif c_german >= 3:
-            return {"lang": "de", "name": "German", "confidence": 0.90}
-        else:
-            return {"lang": "en", "name": "English", "confidence": 0.98}
+        tokens = re.findall(r"[a-zà-ÿß]+", text.lower())
+        if not tokens:
+            return result("en", 0.5, "default")
+        scores: Dict[str, float] = {}
+        for lg, words in cls._STOPWORDS.items():
+            scores[lg] = sum(1 for t in tokens if t in words)
+            scores[lg] += 0.5 * sum(text.lower().count(ch) for ch in cls._DIACRITICS.get(lg, ""))
+        best = max(scores, key=lambda k: scores[k])
+        ranked = sorted(scores.values(), reverse=True)
+        if ranked[0] < 1:
+            return result("en", 0.5, "default")
+        margin = (ranked[0] - ranked[1]) / ranked[0] if ranked[0] else 0.0
+        return result(best, 0.6 + 0.39 * margin, "stopword_diacritic_scores")
 
     @classmethod
     def translate_to_english_free(cls, text: str, source_lang: str) -> str:
@@ -311,10 +332,17 @@ class IngestionService:
         return translated
 
     @staticmethod
-    def translate_to_english_with_provenance(text: str, source_lang: str) -> Tuple[str, str]:
-        """
-        Translates foreign text to English using MyMemory when reachable, falling back
-        transparently to a labeled domain-lexicon gloss when offline or rate-limited.
+    def translate_to_english_with_provenance(
+        text: str,
+        source_lang: str,
+        local_translator: Optional[Any] = None,
+        allow_external: Optional[bool] = None,
+    ) -> Tuple[str, str]:
+        """Translate to English with an explicit privacy-preserving order:
+
+        1. ``local_translator`` (the local Qwen2.5-0.5B model, text stays on this machine);
+        2. MyMemory public API, ONLY when ``ENABLE_EXTERNAL_TRANSLATION=true`` (sends text to a third party);
+        3. offline domain-glossary gloss (clearly labelled).
         """
         if source_lang == "en":
             return text, "native_english"
@@ -323,19 +351,30 @@ class IngestionService:
         import urllib.parse
         import urllib.request
 
-        sample_text = text[:800].strip()
+        from backend.app.config import settings as _settings
 
-        try:
-            encoded_text = urllib.parse.quote(sample_text)
-            url = f"https://api.mymemory.translated.net/get?q={encoded_text}&langpair={source_lang}|en"
-            req = urllib.request.Request(url, headers={"User-Agent": "CyberBiasLens/2.0"})
-            with urllib.request.urlopen(req, timeout=4.0) as resp:
-                data = json.loads(resp.read().decode())
-                translated = data.get("responseData", {}).get("translatedText", "")
-                if translated and "MYMEMORY WARNING" not in translated.upper():
-                    return translated, "mymemory_public_api"
-        except Exception:
-            pass
+        sample_text = text[:800].strip()
+        if local_translator is not None:
+            try:
+                translated = (local_translator(sample_text, source_lang) or "").strip()
+                if translated:
+                    return translated, "local_qwen_translation"
+            except Exception:
+                pass
+
+        external_ok = _settings.ENABLE_EXTERNAL_TRANSLATION if allow_external is None else allow_external
+        if external_ok:
+            try:
+                encoded_text = urllib.parse.quote(sample_text)
+                url = f"https://api.mymemory.translated.net/get?q={encoded_text}&langpair={source_lang}|en"
+                req = urllib.request.Request(url, headers={"User-Agent": "CyberBiasLens/2.0"})
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    data = json.loads(resp.read().decode())
+                    translated = data.get("responseData", {}).get("translatedText", "")
+                    if translated and "MYMEMORY WARNING" not in translated.upper():
+                        return translated, "mymemory_public_api_external"
+            except Exception:
+                pass
 
         glossary = {
             "zh": {
@@ -352,6 +391,11 @@ class IngestionService:
                 "ataque cibernético": "cyber attack", "secuestro de datos": "ransomware", "vulnerabilidad": "vulnerability",
                 "infraestructura crítica": "critical infrastructure", "operación normal": "normal operation",
                 "fuga de datos": "data leak", "denegación de servicio": "denial of service"
+            },
+            "fr": {
+                "cyberattaque": "cyber attack", "rançongiciel": "ransomware", "vulnérabilité": "vulnerability",
+                "hameçonnage": "phishing", "logiciel malveillant": "malware", "fuite de données": "data leak",
+                "pirates": "hackers", "hôpital": "hospital", "banque": "bank",
             },
             "de": {
                 "cyberangriff": "cyber attack", "erpressungstrojaner": "ransomware", "sicherheitslücke": "vulnerability",

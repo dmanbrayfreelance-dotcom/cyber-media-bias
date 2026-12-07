@@ -216,7 +216,7 @@ def test_e2e_longitudinal_drift(client):
 
 def test_e2e_balanced_source_recommendations(client):
     """
-    Verifies high-entropy balanced alternative recommendations on the verified 8,947-record corpus
+    Verifies high-entropy balanced alternative recommendations on the verified 9,311-event corpus
     and explicit empty-state handling when no corpus matches satisfy a strict filter.
     """
     resp = client.get("/recommendations/balanced?source=CNN Tech")
@@ -311,7 +311,9 @@ def test_e2e_dynamic_multilingual_pipeline(client):
     assert m["western_baseline_gap_score"] is not None
     assert m["western_baseline_gap_score"] >= 0.0
     assert m["ner_provider"] in {"transformers_wikineural", "spacy"}
-    assert m["translation_method"] in {"mymemory_public_api", "offline_lexicon_fallback"}
+    # External (MyMemory) translation is disabled by default; local Qwen first, glossary fallback.
+    assert m["translation_method"] in {"local_qwen_translation", "offline_lexicon_fallback"}
+    assert m["translation_disclosure"]
     assert len(m["translated_english_text"]) > 10
 
 def test_e2e_neutral_rewrite_assistant(client):

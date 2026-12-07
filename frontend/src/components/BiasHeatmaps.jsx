@@ -129,7 +129,7 @@ export const BiasHeatmaps = () => {
                                 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono ${
                                     currentChi.reject_null ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-600'
                                 }`}>
-                                    {currentChi.reject_null ? 'H₀ REJECTED (p < 0.05)' : 'EXPLORATORY / NOT REJECTED'}
+                                    {currentChi.reject_null ? 'H₀ REJECTED (p < 0.05)' : 'FAIL TO REJECT H₀ (p ≥ 0.05)'}
                                 </span>
                                 {currentChi.cramers_v != null && (
                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full font-mono bg-orange-50 text-orange-700 border border-orange-200">

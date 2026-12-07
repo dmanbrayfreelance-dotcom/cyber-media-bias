@@ -41,7 +41,7 @@ def test_frontend_asset_bundle_integrity():
         "Live RSS Cybersecurity Feed Harvester",
         "Source Credibility vs. Bias Quadrant Matrix",
         "Four-Dimensional Source Bias Scorecard",
-        "Multi-Language & Regional Narrative Gap Analyzer",
+        "Regional Narrative Gap Analyzer",
         "Bayesian Prior Simulator",
         "Executive Media Bias Audit Brief"
     ]

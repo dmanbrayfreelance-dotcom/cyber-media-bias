@@ -1,3 +1,4 @@
+import logging
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -18,6 +19,7 @@ from backend.app.models.schemas import (
 )
 from backend.app.services.enhancements import EnhancementsService
 from backend.app.services.extractor import ExtractorService
+from backend.app.services.incident_matcher import incident_matcher
 from backend.app.services.ingestion import (
     IngestionError,
     IngestionService,
@@ -29,9 +31,12 @@ from backend.app.services.llm_classifier import (
 )
 from backend.app.services.ml_classifier import ml_service
 from backend.app.services.ner_service import ner_service
+from backend.app.services.reporting_tendency import reporting_tendency_service
 from backend.app.services.scoring_service import scoring_service
-from backend.app.services.social_service import social_service
+from backend.app.services.social_service import fetch_reddit_posts, fetch_x_posts, social_service
 from backend.app.services.stats_engine import StatsEngine
+
+logger = logging.getLogger("cyberbiaslens.analyze")
 
 router = APIRouter(prefix="/analyze", tags=["Real-Time Bias Analysis"])
 HTTP_422_STATUS = getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422)
@@ -200,6 +205,26 @@ async def analyze_content(req: LiveAnalysisRequest):
             bias_4d_context = b
             break
 
+    # 6b. SHAP explanation of the paper-aligned reporting-tendency model for this source/location/significance
+    reporting_tendency_explanation = None
+    if reporting_tendency_service.is_trained:
+        try:
+            reporting_tendency_explanation = reporting_tendency_service.explain(
+                domain, extracted["location"], int(scored["significance_score"])
+            )
+        except Exception as exc:  # explanation is auxiliary; never fail the analysis
+            logger.warning("Reporting-tendency explanation failed: %s", exc)
+
+    incident_matches = incident_matcher.find_matches(
+        all_articles,
+        title if title and len(title) > 15 else raw_text[:300],
+        attack_type=extracted["attack_type"],
+        affected_industry=extracted["affected_industry"],
+        location=extracted["location"],
+        exclude_source=domain,
+        source_entropies=source_entropies,
+    )
+
     recs = EnhancementsService.recommend_balanced_sources(
         analyzed_source=source_name,
         source_entropies=source_entropies,
@@ -259,6 +284,8 @@ async def analyze_content(req: LiveAnalysisRequest):
         ner_locations=ner_locations,
         scoring_method=scored["scoring_method"],
         scoring_disclosure=scored["scoring_disclosure"],
+        reporting_tendency_explanation=reporting_tendency_explanation,
+        incident_matches=incident_matches,
     )
 
 
@@ -319,7 +346,26 @@ async def analyze_multilingual_content(req: MultilingualAnalysisRequest):
     ner_region, ner_country, ner_locations, ner_provider = ner_service.resolve_incident_geography(raw_text)
     sentiment = scoring_service.analyze_sentiment(raw_text)
 
-    translated, translation_method = IngestionService.translate_to_english_with_provenance(raw_text, src_lang)
+    translated, translation_method = IngestionService.translate_to_english_with_provenance(
+        raw_text,
+        src_lang,
+        local_translator=llm_classifier.translate_local if llm_classifier.local_enabled else None,
+    )
+    translation_disclosure = {
+        "native_english": "No translation needed.",
+        "local_qwen_translation": "Translated locally by Qwen2.5-0.5B-Instruct; text did not leave this machine. Small-model translation may be imperfect.",
+        "mymemory_public_api_external": "Translated by the external MyMemory public API (ENABLE_EXTERNAL_TRANSLATION=true): the text was sent to a third-party service.",
+        "offline_lexicon_fallback": "No translator available: only a domain-glossary gloss was applied, so English-trained classifiers may be unreliable.",
+    }.get(translation_method, translation_method)
+    support_note = None
+    if not lang_info.get("ner_supported", True) or not lang_info.get("sentiment_supported", True):
+        support_note = (
+            f"{lang_info['name']} is not supported by the local "
+            + ", ".join(
+                n for n, ok in (("NER model", lang_info.get("ner_supported", True)), ("sentiment model", lang_info.get("sentiment_supported", True))) if not ok
+            )
+            + "; those outputs are unreliable for this language."
+        )
 
     all_articles = db_manager.get_all_articles()
     if not ml_service.is_trained and all_articles:
@@ -395,6 +441,13 @@ async def analyze_multilingual_content(req: MultilingualAnalysisRequest):
         framing_discrepancy_explanation=framing_expl,
         cve_ids=extracted["cve_ids"],
         inference_provider=inference_provider,
+        detection_method=lang_info.get("method"),
+        translation_disclosure=translation_disclosure,
+        local_model_support={
+            "ner_supported": lang_info.get("ner_supported"),
+            "sentiment_supported": lang_info.get("sentiment_supported"),
+            "note": support_note,
+        },
     )
 
 
@@ -420,11 +473,31 @@ async def analyze_social_feed(req: SocialAnalysisRequest):
             for item in items
         ]
         source_mode = "public_rss_feed"
-    elif req.use_sample_fixture or not req.posts:
-        posts_payload = list(SAMPLE_SOCIAL_POSTS)
-        source_mode = "sample_social_fixture"
-    else:
+    elif req.reddit_subreddit or req.x_query:
+        try:
+            if req.reddit_subreddit:
+                posts_payload = await fetch_reddit_posts(req.reddit_subreddit)
+                source_mode = "reddit_official_api"
+            else:
+                posts_payload = await fetch_x_posts(req.x_query or "")
+                source_mode = "x_api_v2"
+        except RuntimeError as exc:  # credentials not configured
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=HTTP_422_STATUS, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Social API request failed: {type(exc).__name__}") from exc
+    elif req.posts:
         posts_payload = [p.model_dump() for p in req.posts]
+    elif req.use_sample_fixture:
+        # Explicit opt-in only: clearly labelled demonstration posts, never used silently.
+        posts_payload = list(SAMPLE_SOCIAL_POSTS)
+        source_mode = "sample_social_fixture_demo"
+    else:
+        raise HTTPException(
+            status_code=HTTP_422_STATUS,
+            detail="Provide posts, a public RSS URL, a subreddit (Reddit API) or an X query, or set use_sample_fixture=true for the labelled demo.",
+        )
 
     return social_service.analyze_posts(posts_payload, all_articles, source_mode=source_mode)
 

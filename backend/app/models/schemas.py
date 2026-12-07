@@ -88,6 +88,8 @@ class LiveAnalysisResponse(BaseModel):
     ner_locations: List[Dict[str, Any]] = []
     scoring_method: str = "heuristic_rubric"
     scoring_disclosure: str = "Significance, sentiment, and framing disclosures."
+    reporting_tendency_explanation: Optional[Dict[str, Any]] = None
+    incident_matches: Optional[Dict[str, Any]] = None
 
 class ChiSquareTestItem(BaseModel):
     feature: str
@@ -259,28 +261,6 @@ class SourceCredibilityQuadrantItem(BaseModel):
     credibility_tier: str   # "Tier 1: High-Fidelity Intel", "Tier 2: Specialized Deep", "Tier 3: Broad Wire", "Tier 4: Clickbait Skew"
     summary: str
 
-class RegionalNarrativeCoverage(BaseModel):
-    outlet: str
-    language: str
-    region: str
-    headline: str
-    translated_headline: Optional[str] = None
-    framing: str
-    key_angle: str
-    alarmist_score: float
-    technical_score: float
-
-class RegionalNarrativeGapIncident(BaseModel):
-    incident_id: str
-    title: str
-    date: str
-    threat_actor: str
-    consensus_attack: str
-    narrative_gap_score: float  # 0-100
-    key_discrepancy: str
-    western_coverage: RegionalNarrativeCoverage
-    regional_coverage: RegionalNarrativeCoverage
-
 class AuditBriefResponse(BaseModel):
     brief_id: str
     generated_at: str
@@ -321,6 +301,9 @@ class MultilingualAnalysisResponse(BaseModel):
     framing_discrepancy_explanation: str
     cve_ids: List[str]
     inference_provider: str = "rule_based"
+    detection_method: Optional[str] = None
+    translation_disclosure: Optional[str] = None
+    local_model_support: Optional[Dict[str, Any]] = None
 
 
 class SocialPostInput(BaseModel):
@@ -332,12 +315,15 @@ class SocialPostInput(BaseModel):
 class SocialAnalysisRequest(BaseModel):
     posts: List[SocialPostInput] = Field(default_factory=list, max_length=25)
     reddit_rss_url: Optional[str] = Field(default=None, max_length=2048)
+    reddit_subreddit: Optional[str] = Field(default=None, max_length=21)
+    x_query: Optional[str] = Field(default=None, max_length=256)
     use_sample_fixture: bool = False
 
 
 class SocialAnalysisResponse(BaseModel):
     source_mode: str
     api_disclosure: str
+    indicator_disclaimer: Optional[str] = None
     posts_analyzed: int
     aggregate_metrics: Dict[str, Any]
     posts: List[Dict[str, Any]]

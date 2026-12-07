@@ -246,6 +246,7 @@ export const LiveBiasAnalyzer = () => {
                         <div>
                             <h3 className="text-base font-extrabold text-slate-900">Social Media Narrative Batch Summary ({socialBatch.posts_analyzed} posts)</h3>
                             <p className="text-xs text-slate-500">{socialBatch.api_disclosure}</p>
+                            {socialBatch.indicator_disclaimer && <p className="text-[11px] text-amber-800 mt-1">{socialBatch.indicator_disclaimer}</p>}
                         </div>
                         <span className="text-xs font-mono px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 font-bold">
                             Mode: {socialBatch.source_mode}
@@ -524,7 +525,7 @@ export const LiveBiasAnalyzer = () => {
                         <div className="flex items-center justify-between mb-2">
                             <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
                                 <Layers className="w-4 h-4 text-orange-500" />
-                                <span>SHAP Feature Attributions ({result.explanation_method || 'shap.LinearExplainer'})</span>
+                                <span>SHAP: Headline Classification ({result.explanation_method || 'shap.LinearExplainer'})</span>
                             </h3>
                             <span className="text-xs font-mono text-slate-400">Trained Multinomial LogReg</span>
                         </div>
@@ -550,10 +551,39 @@ export const LiveBiasAnalyzer = () => {
                         </div>
                     </div>
 
+                    {result.reporting_tendency_explanation && (
+                        <div className="bg-white border border-slate-100 rounded-3xl p-6 shadow-clean" id="analyzer-reporting-tendency">
+                            <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2 mb-1">
+                                <Layers className="w-4 h-4 text-orange-500" />
+                                <span>SHAP: Predicted Reporting Tendency (paper-aligned MLR)</span>
+                            </h3>
+                            <p className="text-xs text-slate-500 mb-3">
+                                For source <strong>{result.reporting_tendency_explanation.inputs.source_domain}</strong>, location{' '}
+                                <strong>{result.reporting_tendency_explanation.inputs.location}</strong> and significance{' '}
+                                <strong>{result.reporting_tendency_explanation.inputs.significance_score}</strong>, the model expects{' '}
+                                <strong>{result.reporting_tendency_explanation.predicted_class}</strong> coverage
+                                {!result.reporting_tendency_explanation.source_seen_in_training && ' (source not in training data, so only location and significance contribute)'}.
+                            </p>
+                            <div className="space-y-1.5">
+                                {Object.entries(result.reporting_tendency_explanation.shap_by_predictor).map(([k, v]) => (
+                                    <div key={k} className="flex items-center text-xs font-mono">
+                                        <span className="w-40 text-slate-800 font-bold">{k}</span>
+                                        <div className="flex-1 mx-3 bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                                            <div className={`h-full rounded-full ${v < 0 ? 'bg-sky-500' : 'bg-orange-500'}`} style={{ width: `${Math.min(100, Math.abs(v) * 60)}%` }} />
+                                        </div>
+                                        <span className="w-16 text-right font-bold text-slate-600">{v > 0 ? `+${v}` : v}</span>
+                                    </div>
+                                ))}
+                            </div>
+                            <p className="text-[11px] text-amber-800 mt-3">{result.reporting_tendency_explanation.disclaimer}</p>
+                        </div>
+                    )}
+
                     <BalancedSourcePanel
                         analyzedSource={result.detected_source}
                         sourceCategory={result.source_entropy_context?.category}
                         recommendations={result.counter_narrative_sources}
+                        incidentMatches={result.incident_matches}
                     />
                 </div>
             )}

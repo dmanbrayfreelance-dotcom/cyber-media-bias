@@ -42,18 +42,22 @@ def test_normalized_real_corpus_integrity():
     records = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
     report = json.loads(PROVENANCE_PATH.read_text(encoding="utf-8"))
 
-    assert len(records) == report["normalized_record_count"] == 8947
-    assert report["duplicate_urls_removed"] == 367
+    assert len(records) == report["normalized_record_count"] == 9311
+    assert report["exact_duplicates_removed"] == 3
+    assert report["unique_articles"] == 8947
     assert report["unique_source_domains"] == 144
     assert sorted(report["quarters"].keys()) == ["2023-Q4", "2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4"]
 
-    urls = [canonical_url_key(r["url"]) for r in records]
-    assert len(urls) == len(set(urls)), "Normalized corpus must contain zero duplicate URLs"
+    # Multi-event articles are retained (paper: 9,311 events); only exact duplicates are removed.
+    content = [(r["title"], r["url"], r["publication_date"], r["raw_attack_type"], r["country"],
+                r["raw_industry"], r["raw_location"], r["significance_score"], r["source_domain"]) for r in records]
+    assert len(content) == len(set(content)), "Normalized corpus must contain zero exact duplicates"
+    assert len({r["article_key"] for r in records}) == 8947
 
     eda_path = Path("data/processed/corpus_eda_report.json")
     assert eda_path.exists(), "Corpus EDA report JSON is missing"
     eda = json.loads(eda_path.read_text(encoding="utf-8"))
-    assert eda["normalized_count"] == 8947
+    assert eda["normalized_count"] == 9311
     assert all(v == 0 for v in eda["missing_required_fields"].values())
     assert all("CyberNewsDataURLs.xlsx" in r.get("data_provenance", "") for r in records)
     assert all(1 <= r["significance_score"] <= 5 for r in records)
@@ -142,4 +146,4 @@ def test_ml_pipeline_leakage_free_and_real_corpus_stats():
     brief = EnhancementsService.generate_executive_audit_brief(records, entropies)
     assert "+28%" not in brief["markdown_content"]
     assert "2024–2025" not in brief["markdown_content"]
-    assert "8947" in brief["markdown_content"]
+    assert "9311" in brief["markdown_content"]

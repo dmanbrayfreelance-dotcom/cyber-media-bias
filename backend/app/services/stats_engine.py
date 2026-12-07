@@ -127,14 +127,23 @@ class StatsEngine:
                         "assumptions_met": c_ok,
                     }
 
-            if not assumptions_met:
-                reject_null = False
+            # Decision rule (audit v2 fix): reject H0 whenever p < alpha (0.05). Expected-cell
+            # diagnostics are reported as a caveat, not used to overturn the p-value decision.
+            reject_null = bool(p < 0.05)
+            if reject_null and not assumptions_met:
+                collapsed_note = ""
+                if collapsed_diagnostics:
+                    collapsed_note = (
+                        f" The collapsed-category re-test (all expected cells >= 5) gives "
+                        f"chi2={collapsed_diagnostics['chi2_statistic']}, p={collapsed_diagnostics['p_value']:.2e}."
+                    )
                 interp = (
-                    f"Chi-square approximation is unreliable on the full table (Cramér's V={cramers_v:.3f}); "
-                    "expected-frequency assumptions are not met. Treat as exploratory or review collapsed-category diagnostics."
+                    f"Reject H0 (p={p:.4e} < 0.05, Cramér's V={cramers_v:.3f} [{effect_size_label}]): "
+                    f"{feature_key.replace('_', ' ')} is associated with reporting source. Caveat: "
+                    f"{expected_cells_below_five}/{expected_cells_total} expected cells are below 5, so the "
+                    f"chi-square approximation is less reliable on the full table.{collapsed_note}"
                 )
-            elif p < 0.05:
-                reject_null = True
+            elif reject_null:
                 interp = (
                     f"Statistically significant association detected (p={p:.4e} < 0.05, Cramér's V={cramers_v:.3f} [{effect_size_label}]). "
                     f"The distribution of {feature_key.replace('_', ' ')} is associated with reporting source."

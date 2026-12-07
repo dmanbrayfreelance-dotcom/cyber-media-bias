@@ -73,6 +73,12 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+CONTENT_FIELDS = (
+    "title", "url", "publication_date", "attack_type", "country",
+    "affected_industry", "location", "significance_score", "source_domain",
+)
+
+
 def canonical_url_key(url: str) -> str:
     raw = (url or "").strip()
     if not raw:
@@ -206,18 +212,25 @@ def derive_quarter(iso_date: str) -> str:
 
 def normalize_corpus(input_path: Path, output_path: Path, report_path: Path) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     raw_records = json.loads(input_path.read_text(encoding="utf-8"))
-    seen_urls: set[str] = set()
+    # v2 (audit fix): one article can legitimately carry several distinct cyber events
+    # (URL fragments "#0", "#1", ... with different labels). Only rows that are identical
+    # on every content field are treated as verified duplicates. Events from the same
+    # article share an ``article_key`` so model evaluation can split by article (no leakage).
+    seen_content: set[tuple] = set()
     normalized: List[Dict[str, Any]] = []
     duplicate_count = 0
 
     for rec in raw_records:
         url = (rec.get("url") or "").strip()
         url_key = canonical_url_key(url)
-        if url_key and url_key in seen_urls:
+        content_key = tuple(
+            str(rec.get(k) or "").strip()
+            for k in CONTENT_FIELDS
+        )
+        if content_key in seen_content:
             duplicate_count += 1
             continue
-        if url_key:
-            seen_urls.add(url_key)
+        seen_content.add(content_key)
 
         domain = IngestionService.normalize_domain(url or rec.get("source_domain", ""))
         source_name = IngestionService.get_source_name_from_domain(domain)
@@ -242,6 +255,7 @@ def normalize_corpus(input_path: Path, output_path: Path, report_path: Path) -> 
             "source": source_name,
             "source_domain": domain,
             "url": url,
+            "article_key": url_key or url,
             "publication_date": pub_date,
             "quarter": quarter,
             "attack_type": attack_type,
@@ -259,7 +273,7 @@ def normalize_corpus(input_path: Path, output_path: Path, report_path: Path) -> 
             "raw_attack_type": rec.get("attack_type", ""),
             "raw_industry": rec.get("affected_industry", ""),
             "raw_location": rec.get("location", ""),
-            "data_provenance": "CyberNewsDataURLs.xlsx (owner-supplied, URL-deduplicated & canonically normalized)",
+            "data_provenance": "CyberNewsDataURLs.xlsx (DrSufi/CyberNewsBias; exact duplicates removed & canonically normalized)",
             "scoring_method": "heuristic_rubric_on_title",
         })
 
@@ -273,7 +287,9 @@ def normalize_corpus(input_path: Path, output_path: Path, report_path: Path) -> 
         "output_file": str(output_path),
         "output_sha256": sha256_file(output_path),
         "raw_record_count": len(raw_records),
-        "duplicate_urls_removed": duplicate_count,
+        "exact_duplicates_removed": duplicate_count,
+        "deduplication_rule": "identical on all content fields: " + ", ".join(CONTENT_FIELDS),
+        "unique_articles": len({r["article_key"] for r in normalized}),
         "normalized_record_count": len(normalized),
         "unique_source_domains": len({r["source_domain"] for r in normalized}),
         "date_range": {"min": dates[0] if dates else None, "max": dates[-1] if dates else None},
@@ -299,7 +315,8 @@ def main() -> None:
     _, report = normalize_corpus(args.input, args.output, args.report)
     print(json.dumps({
         "raw": report["raw_record_count"],
-        "duplicates_removed": report["duplicate_urls_removed"],
+        "duplicates_removed": report["exact_duplicates_removed"],
+        "unique_articles": report["unique_articles"],
         "normalized": report["normalized_record_count"],
         "sources": report["unique_source_domains"],
         "quarters": report["quarters"],

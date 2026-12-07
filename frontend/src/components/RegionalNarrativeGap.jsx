@@ -65,8 +65,8 @@ export const RegionalNarrativeGap = () => {
             )}
 
             <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-clean" id="regional-gap-panel">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="min-w-0">
                         <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-bold font-mono uppercase tracking-wider mb-2">
                             <Languages className="w-3.5 h-3.5 text-orange-600" />
                             <span>Dataset-derived ({gaps.incidents_compared} cross-region incidents)</span>
@@ -78,7 +78,7 @@ export const RegionalNarrativeGap = () => {
                         <select
                             value={selectedId || ''}
                             onChange={(e) => setSelectedId(e.target.value)}
-                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-800 max-w-md"
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold font-mono text-slate-800 focus:outline-none focus:border-orange-500 w-full lg:w-auto lg:max-w-md max-w-full min-w-0"
                         >
                             {gaps.incidents.map((inc) => (
                                 <option key={inc.incident_id} value={inc.incident_id}>

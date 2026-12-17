@@ -1,18 +1,19 @@
 # CyberBiasLens Pro: UML and Workflow Diagrams
 
-These diagrams describe the implementation as it exists in `Codes/cyber-media-bias`, as verified on 7 Dec 2026. They are written in Mermaid, which renders on GitHub, in VS Code (Markdown preview with a Mermaid extension) and at https://mermaid.live. No image exporter was installed on the build machine, so no PNGs were generated. To export, paste a block into mermaid.live and download it as PNG or SVG.
+These diagrams describe the implementation as it exists in `Codes/cyber-media-bias`, as verified on 7 Dec 2026. They are written in Mermaid, which renders on GitHub, in VS Code (Markdown preview with a Mermaid extension) and at https://mermaid.live. Rendered PNG versions of every diagram, drawn from the same source code, are in this folder and listed in the table below.
 
 The **system architecture** and **data flow** diagrams are in [`ARCHITECTURE_AND_PROJECT_REPORT.md`](ARCHITECTURE_AND_PROJECT_REPORT.md) §1–§2 and are not repeated here.
 
-| # | Diagram | Location |
-|---|---|---|
-| 1 | System architecture | `ARCHITECTURE_AND_PROJECT_REPORT.md` §1 |
-| 2 | Data flow (DFD) | `ARCHITECTURE_AND_PROJECT_REPORT.md` §2 |
-| 3 | Use case | this file §3 |
-| 4 | Activity (live analysis) | this file §4 |
-| 5 | Sequence (`POST /api/analyze`) | this file §5 |
-| 6 | AI/ML processing workflow | this file §6 |
-| 7 | Deployment architecture | this file §7 |
+| # | Diagram | Mermaid source | Image |
+|---|---|---|---|
+| 1 | System architecture | `ARCHITECTURE_AND_PROJECT_REPORT.md` §1 | [`01_system_architecture.png`](01_system_architecture.png) |
+| 2 | Data flow (DFD) | `ARCHITECTURE_AND_PROJECT_REPORT.md` §2 | [`02_data_flow_diagram.png`](02_data_flow_diagram.png) |
+| 3 | Use case | this file §3 | [`03_use_case_diagram.png`](03_use_case_diagram.png) |
+| 4 | Activity (live analysis) | this file §4 | [`04_activity_diagram.png`](04_activity_diagram.png) |
+| 5 | Sequence (`POST /api/analyze`) | this file §5 | [`05_sequence_diagram.png`](05_sequence_diagram.png) |
+| 6 | AI/ML processing workflow | this file §6 | [`06_ai_ml_workflow.png`](06_ai_ml_workflow.png) |
+| 7 | Deployment architecture | this file §7 | [`07_deployment_architecture.png`](07_deployment_architecture.png) |
+| 8 | Class diagram (main backend classes) | image only | [`08_class_diagram.png`](08_class_diagram.png) |
 
 ---
 
@@ -62,7 +63,7 @@ flowchart TD
     C1 -- Yes --> D[Extract title and text]
     B -- Text / Social --> D
     D --> E{Length >= minimum?}
-    E -- No --> X2([422 validation error])
+    E -- No --> X2([400: input too short])
     E -- Yes --> F[Qwen2.5-0.5B relevance check + summary]
     F --> G{Cybersecurity relevant?}
     G -- No --> X3([422: not cybersecurity-relevant])
